@@ -33,13 +33,13 @@ function setup() {
         });
 
     buttonSound = new Tone.Player({
-        url: "assets/music/Button%20Click.mp3",
+        url: "assets/music/button click.mp3",
         loop: false,
         volume: -8
     }).toDestination();
 
     menuMusic = new Tone.Player({
-        url: "assets/music/Subway%20background.mp3",
+        url: "assets/music/subway background.mp3",
         loop: true,
         autostart: false,
         fadeIn: 2,
@@ -171,7 +171,7 @@ function drawMenu() {
     textSize(14);
 
     text(
-        "CREATIVE CODING — FINAL PROJECT 2026",
+        "What are you afraid of?",
         width / 2,
         height - 35
     );
@@ -331,7 +331,7 @@ function drawCredits() {
     textSize(24);
 
     text(
-        "Created by our team",
+        "Created by Hanni Yanyu",
         width / 2,
         height * 0.46
     );
