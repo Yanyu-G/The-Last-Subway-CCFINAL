@@ -1,4 +1,3 @@
-
 let gameFont = "Boredom";
 let gameState = "menu";
 let fontReady = false;
@@ -125,28 +124,7 @@ function drawMenu() {
 
     pop();
 
-    let lineWidth = min(360, width * 0.75);
-
-    stroke(110, 120, 130);
-    strokeWeight(1);
-
-    line(
-        width / 2 - lineWidth / 2,
-        height * 0.33,
-        width / 2 + lineWidth / 2,
-        height * 0.33
-    );
-
-    for (let i = 0; i < 5; i++) {
-
-        fill(20, 28, 35);
-
-        circle(
-            width / 2 - lineWidth / 2 + i * lineWidth / 4,
-            height * 0.33,
-            8
-        );
-    }
+   drawHandDrawnDivider(width / 2, height * 0.33, min(360, width * 0.75));
 
     let buttonWidth = min(280, width * 0.8);
     let buttonSpacing = min(65, height * 0.09);
@@ -519,4 +497,60 @@ function loadGame() {
 
 function windowResized() {
     resizeCanvas(windowWidth, windowHeight);
+}
+
+function drawHandDrawnDivider(cx, cy, totalWidth) {
+
+    let startX = cx - totalWidth / 2;
+
+    push();
+
+    stroke(150, 160, 170);
+    strokeWeight(1.5);
+    noFill();
+
+    beginShape();
+
+    for (let i = 0; i <= 60; i++) {
+        let x = startX + i * totalWidth / 60;
+        let y = cy + (noise(i * 0.3 + 100) - 0.5) * 5;
+
+        vertex(x, y);
+    }
+
+    endShape();
+
+    for (let i = 0; i < 5; i++) {
+
+        let x = startX + i * totalWidth / 4;
+
+        drawHandDrawnCircle(x, cy, 10, i);
+    }
+
+    pop();
+}
+
+function drawHandDrawnCircle(x, y, size, index) {
+
+    push();
+
+    stroke(150, 160, 170);
+    strokeWeight(1.4);
+    fill(14, 21, 28);
+
+    beginShape();
+
+    for (let a = 0; a < TWO_PI; a += 0.2) {
+
+        let r = size / 2 + (noise(a * 2 + index * 10) - 0.5) * 3;
+
+        vertex(
+            x + cos(a) * r,
+            y + sin(a) * r
+        );
+    }
+
+    endShape(CLOSE);
+
+    pop();
 }
