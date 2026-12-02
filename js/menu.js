@@ -1,12 +1,16 @@
-let gameFont = "Boredom";
+
+let titleFont = "Boredom";
+let bodyFont = "Corose";
+let phoneFont = "monospace";
+
 let gameState = "menu";
 let fontReady = false;
 
 let menuMusic;
+let nightMusic;
 let buttonSound;
 
 let audioStarted = false;
-let musicPlaying = false;
 
 let menuButtons = [
     "NEW GAME",
@@ -21,35 +25,50 @@ function setup() {
     textAlign(CENTER, CENTER);
     rectMode(CENTER);
 
-    document.fonts.load('80px "Boredom"')
-        .then(() => {
-            fontReady = true;
-        })
-        .catch((error) => {
-            console.error(error);
-            gameFont = "Georgia";
-            fontReady = true;
-        });
+    Promise.all([
+        document.fonts.load('150px "Boredom"'),
+        document.fonts.load('32px "Corose"')
+    ])
+    .then(() => {
+        fontReady = true;
+    })
+    .catch((error) => {
+        console.error(error);
+        fontReady = true;
+    });
 
     buttonSound = new Tone.Player({
-        url: "assets/music/button click.mp3",
+        url: "./assets/music/button%20click.mp3",
         loop: false,
         volume: -8
     }).toDestination();
 
     menuMusic = new Tone.Player({
-        url: "assets/music/subway background.mp3",
+        url: "./assets/music/subway%20background.mp3",
         loop: true,
         autostart: false,
         fadeIn: 2,
         fadeOut: 1.5,
-        volume: -12,
-
-        onload: () => {
-            startMenuMusic().catch(console.error);
-        }
-
+        volume: -12
     }).toDestination();
+
+    nightMusic = new Tone.Player({
+        url: "./assets/music/night%20music.mp3",
+        loop: true,
+        autostart: false,
+        fadeIn: 3,
+        fadeOut: 2,
+        volume: -24
+    }).toDestination();
+
+    Tone.loaded()
+        .then(() => {
+            startMenuMusic().catch(console.error);
+        })
+        .catch(console.error);
+
+    document.addEventListener("pointerdown", unlockAudio);
+    document.addEventListener("keydown", unlockAudio);
 }
 
 function draw() {
@@ -61,7 +80,7 @@ function draw() {
         return;
     }
 
-    textFont(gameFont);
+    textFont(bodyFont);
     cursor(ARROW);
 
     if (gameState === "menu") {
@@ -94,7 +113,7 @@ function drawMenu() {
     push();
 
     noStroke();
-    textFont(gameFont);
+    textFont(titleFont);
     textAlign(CENTER, CENTER);
 
     fill(180, 185, 190);
@@ -124,7 +143,11 @@ function drawMenu() {
 
     pop();
 
-   drawHandDrawnDivider(width / 2, height * 0.33, min(360, width * 0.75));
+    drawHandDrawnDivider(
+        width / 2,
+        height * 0.33,
+        min(360, width * 0.75)
+    );
 
     let buttonWidth = min(280, width * 0.8);
     let buttonSpacing = min(65, height * 0.09);
@@ -145,8 +168,8 @@ function drawMenu() {
 
     noStroke();
     fill(110, 120, 130);
-    textFont(gameFont);
-    textSize(14);
+    textFont(bodyFont);
+    textSize(18);
 
     text(
         "What are you afraid of?",
@@ -162,7 +185,7 @@ function drawButton(label, x, y, w, h) {
     push();
 
     noStroke();
-    textFont(gameFont);
+    textFont(titleFont);
     textAlign(CENTER, CENTER);
 
     if (hover) {
@@ -195,7 +218,7 @@ function drawStory() {
 
     noStroke();
     fill(200);
-    textFont(gameFont);
+    textFont(bodyFont);
 
     textSize(32);
 
@@ -214,7 +237,7 @@ function drawStory() {
     );
 
     fill(100);
-    textSize(16);
+    textSize(18);
 
     text(
         "Opening Story — Coming Soon",
@@ -237,8 +260,8 @@ function drawInstructions() {
 
     fill(220);
     noStroke();
-    textFont(gameFont);
 
+    textFont(titleFont);
     textSize(min(width * 0.08, 60));
 
     text(
@@ -247,6 +270,7 @@ function drawInstructions() {
         height * 0.18
     );
 
+    textFont(bodyFont);
     textSize(min(width * 0.045, 25));
 
     text(
@@ -288,8 +312,8 @@ function drawCredits() {
 
     noStroke();
     fill(220);
-    textFont(gameFont);
 
+    textFont(titleFont);
     textSize(min(width * 0.08, 60));
 
     text(
@@ -298,6 +322,7 @@ function drawCredits() {
         height * 0.2
     );
 
+    textFont(titleFont);
     textSize(28);
 
     text(
@@ -306,6 +331,7 @@ function drawCredits() {
         height * 0.36
     );
 
+    textFont(bodyFont);
     textSize(24);
 
     text(
@@ -338,7 +364,7 @@ function drawCredits() {
 function mousePressed() {
 
     if (!audioStarted) {
-        startMenuMusic().catch(console.error);
+        unlockAudio();
     }
 
     if (!fontReady) {
@@ -432,12 +458,40 @@ async function startMenuMusic() {
     }
 }
 
+async function unlockAudio() {
+
+    try {
+
+        await Tone.start();
+
+        if (Tone.context.state === "running") {
+
+            audioStarted = true;
+
+            updateMenuMusic();
+
+            document.removeEventListener(
+                "pointerdown",
+                unlockAudio
+            );
+
+            document.removeEventListener(
+                "keydown",
+                unlockAudio
+            );
+        }
+
+    } catch (error) {
+
+        console.error(error);
+    }
+}
+
 function updateMenuMusic() {
 
     if (
         !audioStarted ||
-        !menuMusic ||
-        !menuMusic.loaded
+        Tone.context.state !== "running"
     ) {
         return;
     }
@@ -447,15 +501,23 @@ function updateMenuMusic() {
         gameState === "instructions" ||
         gameState === "credits";
 
-    if (shouldPlay && !musicPlaying) {
+    updateMusicPlayer(menuMusic, shouldPlay);
+    updateMusicPlayer(nightMusic, shouldPlay);
+}
 
-        menuMusic.start();
-        musicPlaying = true;
+function updateMusicPlayer(player, shouldPlay) {
 
-    } else if (!shouldPlay && musicPlaying) {
+    if (!player || !player.loaded) {
+        return;
+    }
 
-        menuMusic.stop();
-        musicPlaying = false;
+    if (shouldPlay && player.state !== "started") {
+
+        player.start();
+
+    } else if (!shouldPlay && player.state === "started") {
+
+        player.stop();
     }
 }
 
@@ -468,10 +530,10 @@ async function playButtonSound() {
         if (buttonSound && buttonSound.loaded) {
 
             if (buttonSound.state === "started") {
-                buttonSound.stop();
+                buttonSound.restart();
+            } else {
+                buttonSound.start();
             }
-
-            buttonSound.start();
         }
 
     } catch (error) {
@@ -512,8 +574,11 @@ function drawHandDrawnDivider(cx, cy, totalWidth) {
     beginShape();
 
     for (let i = 0; i <= 60; i++) {
+
         let x = startX + i * totalWidth / 60;
-        let y = cy + (noise(i * 0.3 + 100) - 0.5) * 5;
+
+        let y =
+            cy + (noise(i * 0.3 + 100) - 0.5) * 5;
 
         vertex(x, y);
     }
@@ -542,7 +607,9 @@ function drawHandDrawnCircle(x, y, size, index) {
 
     for (let a = 0; a < TWO_PI; a += 0.2) {
 
-        let r = size / 2 + (noise(a * 2 + index * 10) - 0.5) * 3;
+        let r =
+            size / 2 +
+            (noise(a * 2 + index * 10) - 0.5) * 3;
 
         vertex(
             x + cos(a) * r,

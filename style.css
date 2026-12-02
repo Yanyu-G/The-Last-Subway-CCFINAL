@@ -1,0 +1,229 @@
+
+@font-face {
+    font-family: "Boredom";
+    src: url("./assets/fonts/Boredom.otf") format("opentype");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Corose";
+    src: url("./assets/fonts/Corose.otf") format("opentype");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "CoroseAlt01";
+    src: url("./assets/fonts/Corose-Alt01.otf") format("opentype");
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "CoroseAlt02";
+    src: url("./assets/fonts/Corose-Alt02.otf") format("opentype");
+    font-display: swap;
+}
+
+:root {
+    --font-title: "Boredom", sans-serif;
+    --font-body: "Corose", sans-serif;
+    --font-phone: monospace;
+
+    --color-background: #080d12;
+    --color-dark-blue: #182734;
+    --color-title: #dcdcd7;
+    --color-text: #c8c9c9;
+    --color-muted: #8c969e;
+    --color-hover: #ffffff;
+    --color-danger: #a83d3d;
+
+    --size-game-title: 150px;
+    --size-page-title: 60px;
+    --size-chapter-title: 45px;
+    --size-menu-button: 28px;
+    --size-body: 24px;
+    --size-dialogue: 26px;
+    --size-hint: 20px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+body {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-body);
+    font-size: var(--size-body);
+    user-select: none;
+}
+
+canvas {
+    display: block;
+}
+
+h1,
+h2,
+h3,
+h4,
+.game-title,
+.page-title,
+.chapter-title,
+.ending-title {
+    font-family: var(--font-title);
+    font-weight: normal;
+    color: var(--color-title);
+    text-align: center;
+}
+
+.game-title {
+    font-size: clamp(48px, 10vw, 150px);
+    line-height: 1.1;
+    letter-spacing: 2px;
+}
+
+.page-title {
+    font-size: var(--size-page-title);
+}
+
+.chapter-title {
+    font-size: var(--size-chapter-title);
+}
+
+.menu-button {
+    font-family: var(--font-title);
+    font-size: var(--size-menu-button);
+    color: var(--color-muted);
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 12px 30px;
+    cursor: pointer;
+    transition: color 0.2s ease,
+                transform 0.2s ease;
+}
+
+.menu-button:hover {
+    color: var(--color-hover);
+    transform: scale(1.12);
+}
+
+.menu-button:active {
+    transform: scale(0.96);
+}
+
+.menu-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.menu-button:focus-visible {
+    color: var(--color-hover);
+    text-decoration: underline;
+}
+
+p,
+.body-text {
+    font-family: var(--font-body);
+    font-size: var(--size-body);
+    line-height: 1.6;
+    color: var(--color-text);
+}
+
+.dialogue-box {
+    position: fixed;
+    left: 10%;
+    bottom: 8%;
+    width: 80%;
+    padding: 24px 32px;
+    background: rgba(0, 0, 0, 0.65);
+    border: none;
+    text-align: center;
+}
+
+.dialogue-text {
+    font-family: var(--font-body);
+    font-size: var(--size-dialogue);
+    line-height: 1.5;
+    color: var(--color-text);
+}
+
+.subtitle {
+    font-family: var(--font-body);
+    font-size: 24px;
+    color: var(--color-text);
+    text-align: center;
+    line-height: 1.5;
+    text-shadow: 0 2px 8px #000000;
+}
+
+.game-hint {
+    font-family: var(--font-body);
+    font-size: var(--size-hint);
+    color: var(--color-muted);
+    text-align: center;
+    letter-spacing: 1px;
+}
+
+.warning-text {
+    font-family: var(--font-body);
+    font-size: var(--size-hint);
+    color: var(--color-danger);
+}
+
+.phone-text {
+    font-family: var(--font-phone);
+    font-size: 16px;
+    line-height: 1.4;
+}
+
+.ending-title {
+    font-size: clamp(48px, 8vw, 100px);
+    letter-spacing: 3px;
+}
+
+.death-title {
+    font-family: var(--font-title);
+    color: var(--color-danger);
+}
+
+.success-title {
+    font-family: var(--font-title);
+    color: var(--color-title);
+}
+
+.fade-in {
+    animation: fadeIn 2s ease forwards;
+}
+
+.fade-out {
+    animation: fadeOut 2s ease forwards;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes fadeOut {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
