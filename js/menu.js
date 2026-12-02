@@ -36,10 +36,14 @@ function setup() {
         fontReady = true;
     });
 
+    
     buttonSound = new Tone.Player({
         url: "./assets/music/button%20click.mp3",
         loop: false,
-        volume: -8
+        volume: -8,
+        onerror: (error) => {
+            console.error("Button sound load failed:", error);
+        }
     }).toDestination();
 
     menuMusic = new Tone.Player({
@@ -48,17 +52,20 @@ function setup() {
         autostart: false,
         fadeIn: 2,
         fadeOut: 1.5,
-        volume: -12
-    }).toDestination();
-
-    Tone.loaded()
-        .then(() => {
+        volume: -12,
+        onload: () => {
+            console.log("Menu music loaded");
             startMenuMusic().catch(console.error);
-        })
-        .catch(console.error);
+        },
+        onerror: (error) => {
+            console.error("Menu music load failed:", error);
+        }
+    }).toDestination();
 
     document.addEventListener("pointerdown", unlockAudio);
     document.addEventListener("keydown", unlockAudio);
+}
+ner("keydown", unlockAudio);
 }
 
 function draw() {
@@ -438,51 +445,37 @@ function insideButton(x, y, w, h) {
     );
 }
 
+
 async function startMenuMusic() {
 
     await Tone.start();
 
-    if (Tone.context.state === "running") {
-        audioStarted = true;
-        updateMenuMusic();
-    }
+    audioStarted = Tone.context.state === "running";
+
+    updateMenuMusic();
 }
 
 async function unlockAudio() {
 
     try {
 
-        await Tone.start();
+        await startMenuMusic();
 
-        if (Tone.context.state === "running") {
-
-            audioStarted = true;
-
-            updateMenuMusic();
-
-            document.removeEventListener(
-                "pointerdown",
-                unlockAudio
-            );
-
-            document.removeEventListener(
-                "keydown",
-                unlockAudio
-            );
-        }
+        console.log("Audio context:", Tone.context.state);
 
     } catch (error) {
 
-        console.error(error);
+        console.error("Audio unlock failed:", error);
     }
 }
 
 function updateMenuMusic() {
 
-    if (
-        !audioStarted ||
-        Tone.context.state !== "running"
-    ) {
+    if (!menuMusic || !menuMusic.loaded) {
+        return;
+    }
+
+    if (Tone.context.state !== "running") {
         return;
     }
 
@@ -491,24 +484,17 @@ function updateMenuMusic() {
         gameState === "instructions" ||
         gameState === "credits";
 
-    updateMusicPlayer(menuMusic, shouldPlay);
-}
+    if (shouldPlay && menuMusic.state !== "started") {
 
-function updateMusicPlayer(player, shouldPlay) {
+        menuMusic.start();
+        console.log("Menu music started");
 
-    if (!player || !player.loaded) {
-        return;
-    }
+    } else if (!shouldPlay && menuMusic.state === "started") {
 
-    if (shouldPlay && player.state !== "started") {
-
-        player.start();
-
-    } else if (!shouldPlay && player.state === "started") {
-
-        player.stop();
+        menuMusic.stop();
     }
 }
+
 
 async function playButtonSound() {
 
