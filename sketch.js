@@ -3,6 +3,12 @@ let gameFont = "Boredom";
 let gameState = "menu";
 let fontReady = false;
 
+let menuMusic;
+let buttonSound;
+
+let audioStarted = false;
+let musicPlaying = false;
+
 let menuButtons = [
     "NEW GAME",
     "CONTINUE",
@@ -16,15 +22,41 @@ function setup() {
     textAlign(CENTER, CENTER);
     rectMode(CENTER);
 
-    document.fonts.load('80px "Boredom"').then(() => {
-        fontReady = true;
-    }).catch((error) => {
-        console.error(error);
-    });
+    document.fonts.load('80px "Boredom"')
+        .then(() => {
+            fontReady = true;
+        })
+        .catch((error) => {
+            console.error(error);
+            gameFont = "Georgia";
+            fontReady = true;
+        });
+
+    buttonSound = new Tone.Player({
+        url: "assets/music/Button%20Click.mp3",
+        loop: false,
+        volume: -8
+    }).toDestination();
+
+    menuMusic = new Tone.Player({
+        url: "assets/music/Subway%20background.mp3",
+        loop: true,
+        autostart: false,
+        fadeIn: 2,
+        fadeOut: 1.5,
+        volume: -12,
+
+        onload: () => {
+            startMenuMusic().catch(console.error);
+        }
+
+    }).toDestination();
 }
 
 function draw() {
     background(8, 13, 18);
+
+    updateMenuMusic();
 
     if (!fontReady) {
         return;
@@ -167,7 +199,10 @@ function drawButton(label, x, y, w, h) {
         textSize(28);
     }
 
-    while (textWidth(label) > w && textSize() > 10) {
+    while (
+        textWidth(label) > w &&
+        textSize() > 10
+    ) {
         textSize(textSize() - 1);
     }
 
@@ -324,6 +359,10 @@ function drawCredits() {
 
 function mousePressed() {
 
+    if (!audioStarted) {
+        startMenuMusic().catch(console.error);
+    }
+
     if (!fontReady) {
         return;
     }
@@ -344,6 +383,8 @@ function mousePressed() {
                 buttonWidth,
                 min(45, buttonSpacing * 0.8)
             )) {
+
+                playButtonSound();
 
                 if (i === 0) {
                     gameState = "story";
@@ -373,6 +414,8 @@ function mousePressed() {
             180,
             40
         )) {
+
+            playButtonSound();
             gameState = "menu";
         }
 
@@ -384,6 +427,8 @@ function mousePressed() {
             200,
             45
         )) {
+
+            playButtonSound();
             gameState = "menu";
         }
     }
@@ -399,13 +444,75 @@ function insideButton(x, y, w, h) {
     );
 }
 
+async function startMenuMusic() {
+
+    await Tone.start();
+
+    if (Tone.context.state === "running") {
+        audioStarted = true;
+        updateMenuMusic();
+    }
+}
+
+function updateMenuMusic() {
+
+    if (
+        !audioStarted ||
+        !menuMusic ||
+        !menuMusic.loaded
+    ) {
+        return;
+    }
+
+    let shouldPlay =
+        gameState === "menu" ||
+        gameState === "instructions" ||
+        gameState === "credits";
+
+    if (shouldPlay && !musicPlaying) {
+
+        menuMusic.start();
+        musicPlaying = true;
+
+    } else if (!shouldPlay && musicPlaying) {
+
+        menuMusic.stop();
+        musicPlaying = false;
+    }
+}
+
+async function playButtonSound() {
+
+    try {
+
+        await Tone.start();
+
+        if (buttonSound && buttonSound.loaded) {
+
+            if (buttonSound.state === "started") {
+                buttonSound.stop();
+            }
+
+            buttonSound.start();
+        }
+
+    } catch (error) {
+
+        console.error(error);
+    }
+}
+
 function loadGame() {
 
-    let savedGame = localStorage.getItem("lastSubwaySave");
+    let savedGame =
+        localStorage.getItem("lastSubwaySave");
 
     if (savedGame === "story") {
+
         gameState = "story";
+
     } else {
+
         alert("No saved game.");
     }
 }
