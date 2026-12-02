@@ -65,8 +65,7 @@ function setup() {
     document.addEventListener("pointerdown", unlockAudio);
     document.addEventListener("keydown", unlockAudio);
 }
-ner("keydown", unlockAudio);
-}
+
 
 function draw() {
     background(8, 13, 18);
@@ -445,37 +444,51 @@ function insideButton(x, y, w, h) {
     );
 }
 
-
 async function startMenuMusic() {
 
     await Tone.start();
 
-    audioStarted = Tone.context.state === "running";
-
-    updateMenuMusic();
+    if (Tone.context.state === "running") {
+        audioStarted = true;
+        updateMenuMusic();
+    }
 }
 
 async function unlockAudio() {
 
     try {
 
-        await startMenuMusic();
+        await Tone.start();
 
-        console.log("Audio context:", Tone.context.state);
+        if (Tone.context.state === "running") {
+
+            audioStarted = true;
+
+            updateMenuMusic();
+
+            document.removeEventListener(
+                "pointerdown",
+                unlockAudio
+            );
+
+            document.removeEventListener(
+                "keydown",
+                unlockAudio
+            );
+        }
 
     } catch (error) {
 
-        console.error("Audio unlock failed:", error);
+        console.error(error);
     }
 }
 
 function updateMenuMusic() {
 
-    if (!menuMusic || !menuMusic.loaded) {
-        return;
-    }
-
-    if (Tone.context.state !== "running") {
+    if (
+        !audioStarted ||
+        Tone.context.state !== "running"
+    ) {
         return;
     }
 
@@ -484,17 +497,24 @@ function updateMenuMusic() {
         gameState === "instructions" ||
         gameState === "credits";
 
-    if (shouldPlay && menuMusic.state !== "started") {
-
-        menuMusic.start();
-        console.log("Menu music started");
-
-    } else if (!shouldPlay && menuMusic.state === "started") {
-
-        menuMusic.stop();
-    }
+    updateMusicPlayer(menuMusic, shouldPlay);
 }
 
+function updateMusicPlayer(player, shouldPlay) {
+
+    if (!player || !player.loaded) {
+        return;
+    }
+
+    if (shouldPlay && player.state !== "started") {
+
+        player.start();
+
+    } else if (!shouldPlay && player.state === "started") {
+
+        player.stop();
+    }
+}
 
 async function playButtonSound() {
 
