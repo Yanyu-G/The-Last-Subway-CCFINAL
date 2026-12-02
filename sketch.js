@@ -1,1 +1,415 @@
-1
+
+let gameFont = "Boredom";
+let gameState = "menu";
+let fontReady = false;
+
+let menuButtons = [
+    "NEW GAME",
+    "CONTINUE",
+    "HOW TO PLAY",
+    "CREDITS"
+];
+
+function setup() {
+    createCanvas(windowWidth, windowHeight);
+
+    textAlign(CENTER, CENTER);
+    rectMode(CENTER);
+
+    document.fonts.load('80px "Boredom"').then(() => {
+        fontReady = true;
+    }).catch((error) => {
+        console.error(error);
+    });
+}
+
+function draw() {
+    background(8, 13, 18);
+
+    if (!fontReady) {
+        return;
+    }
+
+    textFont(gameFont);
+    cursor(ARROW);
+
+    if (gameState === "menu") {
+        drawMenu();
+    } else if (gameState === "story") {
+        drawStory();
+    } else if (gameState === "instructions") {
+        drawInstructions();
+    } else if (gameState === "credits") {
+        drawCredits();
+    }
+}
+
+function drawMenu() {
+
+    for (let y = 0; y < height; y++) {
+
+        let amount = map(y, 0, height, 0, 1);
+
+        let c = lerpColor(
+            color(5, 8, 12),
+            color(24, 39, 52),
+            amount
+        );
+
+        stroke(c);
+        line(0, y, width, y);
+    }
+
+    push();
+
+    noStroke();
+    textFont(gameFont);
+    textAlign(CENTER, CENTER);
+
+    fill(180, 185, 190);
+    textSize(min(width * 0.06, 45));
+
+    text(
+        "THE",
+        width / 2,
+        height * 0.15
+    );
+
+    fill(220, 220, 215);
+    textSize(min(width * 0.13, 150));
+
+    while (
+        textWidth("LAST SUBWAY") > width * 0.85 &&
+        textSize() > 10
+    ) {
+        textSize(textSize() - 1);
+    }
+
+    text(
+        "LAST SUBWAY",
+        width / 2,
+        height * 0.24
+    );
+
+    pop();
+
+    let lineWidth = min(360, width * 0.75);
+
+    stroke(110, 120, 130);
+    strokeWeight(1);
+
+    line(
+        width / 2 - lineWidth / 2,
+        height * 0.33,
+        width / 2 + lineWidth / 2,
+        height * 0.33
+    );
+
+    for (let i = 0; i < 5; i++) {
+
+        fill(20, 28, 35);
+
+        circle(
+            width / 2 - lineWidth / 2 + i * lineWidth / 4,
+            height * 0.33,
+            8
+        );
+    }
+
+    let buttonWidth = min(280, width * 0.8);
+    let buttonSpacing = min(65, height * 0.09);
+
+    for (let i = 0; i < menuButtons.length; i++) {
+
+        let x = width / 2;
+        let y = height * 0.46 + i * buttonSpacing;
+
+        drawButton(
+            menuButtons[i],
+            x,
+            y,
+            buttonWidth,
+            min(45, buttonSpacing * 0.8)
+        );
+    }
+
+    noStroke();
+    fill(110, 120, 130);
+    textFont(gameFont);
+    textSize(14);
+
+    text(
+        "CREATIVE CODING — FINAL PROJECT 2026",
+        width / 2,
+        height - 35
+    );
+}
+
+function drawButton(label, x, y, w, h) {
+
+    let hover = insideButton(x, y, w, h);
+
+    push();
+
+    noStroke();
+    textFont(gameFont);
+    textAlign(CENTER, CENTER);
+
+    if (hover) {
+
+        fill(255);
+        textSize(32);
+        cursor(HAND);
+
+    } else {
+
+        fill(160, 170, 180);
+        textSize(28);
+    }
+
+    while (textWidth(label) > w && textSize() > 10) {
+        textSize(textSize() - 1);
+    }
+
+    text(label, x, y);
+
+    pop();
+}
+
+function drawStory() {
+
+    background(12, 18, 25);
+
+    noStroke();
+    fill(200);
+    textFont(gameFont);
+
+    textSize(32);
+
+    text(
+        "It's been a long day...",
+        width / 2,
+        height / 2 - 30
+    );
+
+    textSize(25);
+
+    text(
+        "Maybe I should get some rest.",
+        width / 2,
+        height / 2 + 20
+    );
+
+    fill(100);
+    textSize(16);
+
+    text(
+        "Opening Story — Coming Soon",
+        width / 2,
+        height - 80
+    );
+
+    drawButton(
+        "BACK",
+        width / 2,
+        height - 35,
+        180,
+        40
+    );
+}
+
+function drawInstructions() {
+
+    background(8, 13, 18);
+
+    fill(220);
+    noStroke();
+    textFont(gameFont);
+
+    textSize(min(width * 0.08, 60));
+
+    text(
+        "HOW TO PLAY",
+        width / 2,
+        height * 0.18
+    );
+
+    textSize(min(width * 0.045, 25));
+
+    text(
+        "MOUSE — Interact with objects",
+        width / 2,
+        height * 0.35
+    );
+
+    text(
+        "F — Flashlight",
+        width / 2,
+        height * 0.43
+    );
+
+    text(
+        "SPACE — Calm down",
+        width / 2,
+        height * 0.51
+    );
+
+    text(
+        "MICROPHONE — Speak or ask for help",
+        width / 2,
+        height * 0.59
+    );
+
+    drawButton(
+        "BACK",
+        width / 2,
+        height * 0.85,
+        200,
+        45
+    );
+}
+
+function drawCredits() {
+
+    background(8, 13, 18);
+
+    noStroke();
+    fill(220);
+    textFont(gameFont);
+
+    textSize(min(width * 0.08, 60));
+
+    text(
+        "CREDITS",
+        width / 2,
+        height * 0.2
+    );
+
+    textSize(28);
+
+    text(
+        "The Last Subway",
+        width / 2,
+        height * 0.36
+    );
+
+    textSize(24);
+
+    text(
+        "Created by our team",
+        width / 2,
+        height * 0.46
+    );
+
+    text(
+        "NYU IDM — Creative Coding",
+        width / 2,
+        height * 0.56
+    );
+
+    text(
+        "Fall 2026",
+        width / 2,
+        height * 0.63
+    );
+
+    drawButton(
+        "BACK",
+        width / 2,
+        height * 0.85,
+        200,
+        45
+    );
+}
+
+function mousePressed() {
+
+    if (!fontReady) {
+        return;
+    }
+
+    if (gameState === "menu") {
+
+        let buttonWidth = min(280, width * 0.8);
+        let buttonSpacing = min(65, height * 0.09);
+
+        for (let i = 0; i < menuButtons.length; i++) {
+
+            let x = width / 2;
+            let y = height * 0.46 + i * buttonSpacing;
+
+            if (insideButton(
+                x,
+                y,
+                buttonWidth,
+                min(45, buttonSpacing * 0.8)
+            )) {
+
+                if (i === 0) {
+                    gameState = "story";
+                }
+
+                if (i === 1) {
+                    loadGame();
+                }
+
+                if (i === 2) {
+                    gameState = "instructions";
+                }
+
+                if (i === 3) {
+                    gameState = "credits";
+                }
+
+                return;
+            }
+        }
+
+    } else if (gameState === "story") {
+
+        if (insideButton(
+            width / 2,
+            height - 35,
+            180,
+            40
+        )) {
+            gameState = "menu";
+        }
+
+    } else {
+
+        if (insideButton(
+            width / 2,
+            height * 0.85,
+            200,
+            45
+        )) {
+            gameState = "menu";
+        }
+    }
+}
+
+function insideButton(x, y, w, h) {
+
+    return (
+        mouseX > x - w / 2 &&
+        mouseX < x + w / 2 &&
+        mouseY > y - h / 2 &&
+        mouseY < y + h / 2
+    );
+}
+
+function loadGame() {
+
+    let savedGame = localStorage.getItem("lastSubwaySave");
+
+    if (savedGame === "story") {
+        gameState = "story";
+    } else {
+        alert("No saved game.");
+    }
+}
+
+function windowResized() {
+    resizeCanvas(windowWidth, windowHeight);
+}
