@@ -38,7 +38,7 @@ function setup() {
 
     
     buttonSound = new Tone.Player({
-        url: "./assets/music/button%20click.mp3",
+        url: "./assets/music/button_click.mp3",
         loop: false,
         volume: -8,
         onerror: (error) => {
@@ -47,7 +47,7 @@ function setup() {
     }).toDestination();
 
     menuMusic = new Tone.Player({
-        url: "./assets/music/subway%20background.mp3",
+        url: "./assets/music/subway_background.mp3",
         loop: true,
         autostart: false,
         fadeIn: 2,
