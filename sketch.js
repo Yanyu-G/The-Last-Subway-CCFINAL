@@ -331,7 +331,7 @@ function drawCredits() {
     textSize(24);
 
     text(
-        "Created by Hanni Yanyu",
+        "Created by Hanni & Yanyu",
         width / 2,
         height * 0.46
     );
