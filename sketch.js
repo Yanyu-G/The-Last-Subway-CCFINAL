@@ -16,7 +16,6 @@ let menuButtons = [
     "CREDITS"
 ];
 
-
 function setup() {
     createCanvas(windowWidth, windowHeight);
 
@@ -34,39 +33,25 @@ function setup() {
         });
 
     buttonSound = new Tone.Player({
-        url: "./assets/music/button%20click.mp3",
+        url: "assets/music/button click.mp3",
         loop: false,
         volume: -8
     }).toDestination();
 
     menuMusic = new Tone.Player({
-        url: "./assets/music/subway%20background.mp3",
+        url: "assets/music/subway background.mp3",
         loop: true,
         autostart: false,
         fadeIn: 2,
         fadeOut: 1.5,
-        volume: -12
-    }).toDestination();
+        volume: -12,
 
-    nightMusic = new Tone.Player({
-        url: "./assets/music/night%20music.mp3",
-        loop: true,
-        autostart: false,
-        fadeIn: 3,
-        fadeOut: 2,
-        volume: -24
-    }).toDestination();
-
-    Tone.loaded()
-        .then(() => {
+        onload: () => {
             startMenuMusic().catch(console.error);
-        })
-        .catch(console.error);
+        }
 
-    document.addEventListener("pointerdown", unlockAudio);
-    document.addEventListener("keydown", unlockAudio);
+    }).toDestination();
 }
-
 
 function draw() {
     background(8, 13, 18);
