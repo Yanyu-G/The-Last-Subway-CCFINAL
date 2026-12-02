@@ -7,7 +7,6 @@ let gameState = "menu";
 let fontReady = false;
 
 let menuMusic;
-let nightMusic;
 let buttonSound;
 
 let audioStarted = false;
@@ -50,15 +49,6 @@ function setup() {
         fadeIn: 2,
         fadeOut: 1.5,
         volume: -12
-    }).toDestination();
-
-    nightMusic = new Tone.Player({
-        url: "./assets/music/night%20music.mp3",
-        loop: true,
-        autostart: false,
-        fadeIn: 3,
-        fadeOut: 2,
-        volume: -24
     }).toDestination();
 
     Tone.loaded()
@@ -502,7 +492,6 @@ function updateMenuMusic() {
         gameState === "credits";
 
     updateMusicPlayer(menuMusic, shouldPlay);
-    updateMusicPlayer(nightMusic, shouldPlay);
 }
 
 function updateMusicPlayer(player, shouldPlay) {
