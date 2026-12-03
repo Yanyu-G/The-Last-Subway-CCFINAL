@@ -6,10 +6,11 @@ let phoneFont = "monospace";
 let gameState = "menu";
 let fontReady = false;
 
+let menuBackground;
+let backgroundOpacity = 150;
+
 let menuMusic;
 let buttonSound;
-
-let audioStarted = false;
 
 let menuButtons = [
     "NEW GAME",
@@ -17,6 +18,12 @@ let menuButtons = [
     "HOW TO PLAY",
     "CREDITS"
 ];
+
+function preload() {
+    menuBackground = loadImage(
+        "./assets/image_menu/subway.png"
+    );
+}
 
 function setup() {
     createCanvas(windowWidth, windowHeight);
@@ -28,100 +35,87 @@ function setup() {
         document.fonts.load('150px "Boredom"'),
         document.fonts.load('32px "Corose"')
     ])
-    .then(() => {
-        fontReady = true;
-    })
-    .catch((error) => {
-        console.error(error);
+    .catch(console.error)
+    .finally(() => {
         fontReady = true;
     });
-
-    
-    buttonSound = new Tone.Player({
-        url: "./assets/music/button_click.mp3",
-        loop: false,
-        volume: -8,
-        onerror: (error) => {
-            console.error("Button sound load failed:", error);
-        }
-    }).toDestination();
 
     menuMusic = new Tone.Player({
         url: "./assets/music/subway_background.mp3",
         loop: true,
-        autostart: false,
+        volume: -12,
         fadeIn: 2,
         fadeOut: 1.5,
-        volume: -12,
-        onload: () => {
-            console.log("Menu music loaded");
-            startMenuMusic().catch(console.error);
-        },
-        onerror: (error) => {
-            console.error("Menu music load failed:", error);
-        }
+        onload: unlockAudio,
+        onerror: console.error
+    }).toDestination();
+
+    buttonSound = new Tone.Player({
+        url: "./assets/music/button_click.mp3",
+        volume: -8,
+        onerror: console.error
     }).toDestination();
 
     document.addEventListener("pointerdown", unlockAudio);
     document.addEventListener("keydown", unlockAudio);
 }
 
-
 function draw() {
-    background(8, 13, 18);
-
+    background(0);
     updateMenuMusic();
 
-    if (!fontReady) {
-        return;
-    }
+    if (!fontReady) return;
 
-    textFont(bodyFont);
     cursor(ARROW);
+    textAlign(CENTER, CENTER);
+    rectMode(CENTER);
 
-    if (gameState === "menu") {
-        drawMenu();
-    } else if (gameState === "story") {
-        drawStory();
-    } else if (gameState === "instructions") {
-        drawInstructions();
-    } else if (gameState === "credits") {
-        drawCredits();
+    switch (gameState) {
+        case "menu":
+            drawMenu();
+            break;
+
+        case "instructions":
+            drawInstructions();
+            break;
+
+        case "credits":
+            drawCredits();
+            break;
+
+        case "story":
+            if (typeof drawStory === "function") {
+                drawStory();
+            } else {
+                drawStoryPlaceholder();
+            }
+            break;
+
+        case "phone":
+            if (typeof drawPhone === "function") {
+                drawPhone();
+            } else {
+                drawPhonePlaceholder();
+            }
+            break;
     }
 }
 
 function drawMenu() {
+    drawMenuBackground();
 
-    for (let y = 0; y < height; y++) {
-
-        let amount = map(y, 0, height, 0, 1);
-
-        let c = lerpColor(
-            color(5, 8, 12),
-            color(24, 39, 52),
-            amount
-        );
-
-        stroke(c);
-        line(0, y, width, y);
-    }
+    drawText(
+        "THE",
+        width / 2,
+        height * 0.15,
+        min(width * 0.06, 45),
+        titleFont,
+        color(200)
+    );
 
     push();
 
-    noStroke();
     textFont(titleFont);
-    textAlign(CENTER, CENTER);
-
-    fill(180, 185, 190);
-    textSize(min(width * 0.06, 45));
-
-    text(
-        "THE",
-        width / 2,
-        height * 0.15
-    );
-
-    fill(220, 220, 215);
     textSize(min(width * 0.13, 150));
 
     while (
@@ -130,6 +124,9 @@ function drawMenu() {
     ) {
         textSize(textSize() - 1);
     }
+
+    noStroke();
+    fill(235);
 
     text(
         "LAST SUBWAY",
@@ -145,37 +142,88 @@ function drawMenu() {
         min(360, width * 0.75)
     );
 
-    let buttonWidth = min(280, width * 0.8);
-    let buttonSpacing = min(65, height * 0.09);
-
     for (let i = 0; i < menuButtons.length; i++) {
-
-        let x = width / 2;
-        let y = height * 0.46 + i * buttonSpacing;
+        let b = getMenuButton(i);
 
         drawButton(
             menuButtons[i],
-            x,
-            y,
-            buttonWidth,
-            min(45, buttonSpacing * 0.8)
+            b.x,
+            b.y,
+            b.w,
+            b.h
         );
     }
 
-    noStroke();
-    fill(110, 120, 130);
-    textFont(bodyFont);
-    textSize(18);
-
-    text(
+    drawText(
         "What are you afraid of?",
         width / 2,
-        height - 35
+        height - 35,
+        18,
+        bodyFont,
+        color(160)
     );
 }
 
-function drawButton(label, x, y, w, h) {
+function drawMenuBackground() {
+    background(0);
 
+    if (!menuBackground || !menuBackground.width) {
+        return;
+    }
+
+    let ratio = max(
+        width / menuBackground.width,
+        height / menuBackground.height
+    );
+
+    let imgWidth = menuBackground.width * ratio;
+    let imgHeight = menuBackground.height * ratio;
+
+    push();
+
+    imageMode(CENTER);
+
+    image(
+        menuBackground,
+        width / 2,
+        height / 2,
+        imgWidth,
+        imgHeight
+    );
+
+    rectMode(CORNER);
+    noStroke();
+    fill(0, backgroundOpacity);
+    rect(0, 0, width, height);
+
+    pop();
+}
+
+function drawText(content, x, y, size, font, textColor) {
+    push();
+
+    noStroke();
+    fill(textColor);
+    textFont(font);
+    textSize(size);
+    textAlign(CENTER, CENTER);
+    text(content, x, y);
+
+    pop();
+}
+
+function getMenuButton(i) {
+    let spacing = min(65, height * 0.09);
+
+    return {
+        x: width / 2,
+        y: height * 0.46 + i * spacing,
+        w: min(280, width * 0.8),
+        h: min(45, spacing * 0.8)
+    };
+}
+
+function drawButton(label, x, y, w, h) {
     let hover = insideButton(x, y, w, h);
 
     push();
@@ -183,23 +231,12 @@ function drawButton(label, x, y, w, h) {
     noStroke();
     textFont(titleFont);
     textAlign(CENTER, CENTER);
+    textSize(hover ? 32 : 28);
+    fill(hover ? 255 : 190);
 
-    if (hover) {
+    if (hover) cursor(HAND);
 
-        fill(255);
-        textSize(32);
-        cursor(HAND);
-
-    } else {
-
-        fill(160, 170, 180);
-        textSize(28);
-    }
-
-    while (
-        textWidth(label) > w &&
-        textSize() > 10
-    ) {
+    while (textWidth(label) > w && textSize() > 10) {
         textSize(textSize() - 1);
     }
 
@@ -208,146 +245,116 @@ function drawButton(label, x, y, w, h) {
     pop();
 }
 
-function drawStory() {
-
-    background(12, 18, 25);
-
-    noStroke();
-    fill(200);
-    textFont(bodyFont);
-
-    textSize(32);
-
-    text(
-        "It's been a long day...",
-        width / 2,
-        height / 2 - 30
-    );
-
-    textSize(25);
-
-    text(
-        "Maybe I should get some rest.",
-        width / 2,
-        height / 2 + 20
-    );
-
-    fill(100);
-    textSize(18);
-
-    text(
-        "Opening Story — Coming Soon",
-        width / 2,
-        height - 80
-    );
-
-    drawButton(
-        "BACK",
-        width / 2,
-        height - 35,
-        180,
-        40
-    );
-}
-
 function drawInstructions() {
+    background(0);
 
-    background(8, 13, 18);
-
-    fill(220);
-    noStroke();
-
-    textFont(titleFont);
-    textSize(min(width * 0.08, 60));
-
-    text(
+    drawText(
         "HOW TO PLAY",
         width / 2,
-        height * 0.18
+        height * 0.18,
+        min(width * 0.08, 60),
+        titleFont,
+        color(235)
     );
 
-    textFont(bodyFont);
-    textSize(min(width * 0.045, 25));
-
-    text(
+    let instructions = [
         "MOUSE — Interact with objects",
-        width / 2,
-        height * 0.35
-    );
-
-    text(
         "F — Flashlight",
-        width / 2,
-        height * 0.43
-    );
-
-    text(
         "SPACE — Calm down",
-        width / 2,
-        height * 0.51
-    );
+        "MICROPHONE — Speak or ask for help"
+    ];
 
-    text(
-        "MICROPHONE — Speak or ask for help",
-        width / 2,
-        height * 0.59
-    );
+    for (let i = 0; i < instructions.length; i++) {
+        drawText(
+            instructions[i],
+            width / 2,
+            height * (0.35 + i * 0.08),
+            min(width * 0.045, 25),
+            bodyFont,
+            color(220)
+        );
+    }
 
-    drawButton(
-        "BACK",
-        width / 2,
-        height * 0.85,
-        200,
-        45
-    );
+    drawBackButton();
 }
 
 function drawCredits() {
+    background(0);
 
-    background(8, 13, 18);
-
-    noStroke();
-    fill(220);
-
-    textFont(titleFont);
-    textSize(min(width * 0.08, 60));
-
-    text(
+    drawText(
         "CREDITS",
         width / 2,
-        height * 0.2
+        height * 0.2,
+        min(width * 0.08, 60),
+        titleFont,
+        color(235)
     );
 
-    textFont(titleFont);
-    textSize(28);
-
-    text(
+    drawText(
         "The Last Subway",
         width / 2,
-        height * 0.36
+        height * 0.36,
+        28,
+        titleFont,
+        color(220)
     );
 
-    textFont(bodyFont);
-    textSize(24);
-
-    text(
+    let credits = [
         "Created by Hanni & Yanyu",
-        width / 2,
-        height * 0.46
-    );
-
-    text(
         "NYU IDM — Creative Coding",
+        "Fall 2026"
+    ];
+
+    for (let i = 0; i < credits.length; i++) {
+        drawText(
+            credits[i],
+            width / 2,
+            height * (0.46 + i * 0.085),
+            24,
+            bodyFont,
+            color(220)
+        );
+    }
+
+    drawBackButton();
+}
+
+function drawStoryPlaceholder() {
+    drawText(
+        "It's been a long day...",
         width / 2,
-        height * 0.56
+        height / 2 - 30,
+        32,
+        bodyFont,
+        color(220)
     );
 
-    text(
-        "Fall 2026",
+    drawText(
+        "Maybe I should get some rest.",
         width / 2,
-        height * 0.63
+        height / 2 + 20,
+        25,
+        bodyFont,
+        color(220)
     );
 
+    drawBackButton();
+}
+
+function drawPhonePlaceholder() {
+    drawText(
+        "PHONE INTERFACE",
+        width / 2,
+        height / 2,
+        45,
+        titleFont,
+        color(220)
+    );
+
+    drawBackButton();
+}
+
+function drawBackButton() {
     drawButton(
         "BACK",
         width / 2,
@@ -358,261 +365,169 @@ function drawCredits() {
 }
 
 function mousePressed() {
+    unlockAudio();
 
-    if (!audioStarted) {
-        unlockAudio();
-    }
-
-    if (!fontReady) {
-        return;
-    }
+    if (!fontReady) return;
 
     if (gameState === "menu") {
-
-        let buttonWidth = min(280, width * 0.8);
-        let buttonSpacing = min(65, height * 0.09);
-
         for (let i = 0; i < menuButtons.length; i++) {
+            let b = getMenuButton(i);
 
-            let x = width / 2;
-            let y = height * 0.46 + i * buttonSpacing;
-
-            if (insideButton(
-                x,
-                y,
-                buttonWidth,
-                min(45, buttonSpacing * 0.8)
-            )) {
-
+            if (insideButton(b.x, b.y, b.w, b.h)) {
                 playButtonSound();
 
-                if (i === 0) {
-                    gameState = "story";
-                }
-
-                if (i === 1) {
-                    loadGame();
-                }
-
-                if (i === 2) {
-                    gameState = "instructions";
-                }
-
-                if (i === 3) {
-                    gameState = "credits";
-                }
+                if (i === 0) openStory();
+                if (i === 1) loadGame();
+                if (i === 2) gameState = "instructions";
+                if (i === 3) gameState = "credits";
 
                 return;
             }
         }
+    } else if (
+        gameState === "story" &&
+        typeof storyMousePressed === "function"
+    ) {
+        storyMousePressed();
 
-    } else if (gameState === "story") {
+    } else if (
+        gameState === "phone" &&
+        typeof phoneMousePressed === "function"
+    ) {
+        phoneMousePressed();
 
-        if (insideButton(
-            width / 2,
-            height - 35,
-            180,
-            40
-        )) {
-
-            playButtonSound();
-            gameState = "menu";
-        }
-
-    } else {
-
-        if (insideButton(
+    } else if (
+        insideButton(
             width / 2,
             height * 0.85,
             200,
             45
-        )) {
-
-            playButtonSound();
-            gameState = "menu";
-        }
+        )
+    ) {
+        playButtonSound();
+        gameState = "menu";
     }
 }
 
 function insideButton(x, y, w, h) {
-
     return (
-        mouseX > x - w / 2 &&
-        mouseX < x + w / 2 &&
-        mouseY > y - h / 2 &&
-        mouseY < y + h / 2
+        abs(mouseX - x) < w / 2 &&
+        abs(mouseY - y) < h / 2
     );
 }
 
-async function startMenuMusic() {
+function openStory() {
+    if (typeof startStory === "function") {
+        startStory();
+    } else {
+        gameState = "story";
+    }
+}
 
-    await Tone.start();
+function loadGame() {
+    let savedGame = localStorage.getItem("lastSubwaySave");
 
-    if (Tone.context.state === "running") {
-        audioStarted = true;
-        updateMenuMusic();
+    if (savedGame === "story") {
+        openStory();
+    } else {
+        alert("No saved game.");
     }
 }
 
 async function unlockAudio() {
-
     try {
-
-        await Tone.start();
-
-        if (Tone.context.state === "running") {
-
-            audioStarted = true;
-
-            updateMenuMusic();
-
-            document.removeEventListener(
-                "pointerdown",
-                unlockAudio
-            );
-
-            document.removeEventListener(
-                "keydown",
-                unlockAudio
-            );
+        if (Tone.context.state !== "running") {
+            await Tone.start();
         }
 
+        updateMenuMusic();
     } catch (error) {
-
         console.error(error);
     }
 }
 
 function updateMenuMusic() {
-
     if (
-        !audioStarted ||
+        !menuMusic ||
+        !menuMusic.loaded ||
         Tone.context.state !== "running"
     ) {
         return;
     }
 
-    let shouldPlay =
-        gameState === "menu" ||
-        gameState === "instructions" ||
-        gameState === "credits";
+    let shouldPlay = [
+        "menu",
+        "instructions",
+        "credits"
+    ].includes(gameState);
 
-    updateMusicPlayer(menuMusic, shouldPlay);
-}
-
-function updateMusicPlayer(player, shouldPlay) {
-
-    if (!player || !player.loaded) {
-        return;
+    if (shouldPlay && menuMusic.state !== "started") {
+        menuMusic.start();
     }
 
-    if (shouldPlay && player.state !== "started") {
-
-        player.start();
-
-    } else if (!shouldPlay && player.state === "started") {
-
-        player.stop();
+    if (!shouldPlay && menuMusic.state === "started") {
+        menuMusic.stop();
     }
 }
 
 async function playButtonSound() {
-
     try {
-
         await Tone.start();
 
-        if (buttonSound && buttonSound.loaded) {
+        if (!buttonSound || !buttonSound.loaded) return;
 
-            if (buttonSound.state === "started") {
-                buttonSound.restart();
-            } else {
-                buttonSound.start();
-            }
+        if (buttonSound.state === "started") {
+            buttonSound.restart();
+        } else {
+            buttonSound.start();
         }
-
     } catch (error) {
-
         console.error(error);
     }
 }
 
-function loadGame() {
-
-    let savedGame =
-        localStorage.getItem("lastSubwaySave");
-
-    if (savedGame === "story") {
-
-        gameState = "story";
-
-    } else {
-
-        alert("No saved game.");
-    }
-}
-
-function windowResized() {
-    resizeCanvas(windowWidth, windowHeight);
-}
-
 function drawHandDrawnDivider(cx, cy, totalWidth) {
-
     let startX = cx - totalWidth / 2;
 
     push();
 
-    stroke(150, 160, 170);
+    stroke(170);
     strokeWeight(1.5);
     noFill();
 
     beginShape();
 
     for (let i = 0; i <= 60; i++) {
-
         let x = startX + i * totalWidth / 60;
-
-        let y =
-            cy + (noise(i * 0.3 + 100) - 0.5) * 5;
+        let y = cy + (noise(i * 0.3 + 100) - 0.5) * 5;
 
         vertex(x, y);
     }
 
     endShape();
 
-    for (let i = 0; i < 5; i++) {
+    fill(0);
 
+    for (let i = 0; i < 5; i++) {
         let x = startX + i * totalWidth / 4;
 
-        drawHandDrawnCircle(x, cy, 10, i);
+        beginShape();
+
+        for (let a = 0; a < TWO_PI; a += 0.2) {
+            let r = 5 + (noise(a * 2 + i * 10) - 0.5) * 3;
+
+            vertex(
+                x + cos(a) * r,
+                cy + sin(a) * r
+            );
+        }
+
+        endShape(CLOSE);
     }
 
     pop();
 }
 
-function drawHandDrawnCircle(x, y, size, index) {
-
-    push();
-
-    stroke(150, 160, 170);
-    strokeWeight(1.4);
-    fill(14, 21, 28);
-
-    beginShape();
-
-    for (let a = 0; a < TWO_PI; a += 0.2) {
-
-        let r =
-            size / 2 +
-            (noise(a * 2 + index * 10) - 0.5) * 3;
-
-        vertex(
-            x + cos(a) * r,
-            y + sin(a) * r
-        );
-    }
-
-    endShape(CLOSE);
-
-    pop();
+function windowResized() {
+    resizeCanvas(windowWidth, windowHeight);
 }
