@@ -1,76 +1,69 @@
 
+let storyImages = {};
+let storySounds = {};
+let storyPlaying = {};
+
 let storyIndex = 0;
 let storyStartTime = 0;
 let storyFinished = false;
 
-let storyImages = {};
-let storySounds = {};
 let storyFilter;
 let storyGain;
 let storyAudioReady = false;
 let storyAudioStage = -1;
-let storyPlayedSounds = new Set();
 
 let storyLookX = 0;
-let storyLookTarget = 0;
 let storyLookAngle = 0;
+let storyLookRange = 0.18;
+let storyLookSmooth = 0.045;
 
 let storyLookedLeft = false;
 let storyLookedRight = false;
 
-let storyLookRange = 0.18;
-let storyLookSmooth = 0.045;
+let eyelidBlur = 35;
+let storySway = 3;
+let storyLighting = 65;
 
 let storyImagePaths = {
-    normal: null,
-    dark: null
+    normal: "./assets/image_story/subway_bright.jpg",
+    dark: "./assets/image_story/subway_dark.png"
 };
 
 let storySoundPaths = {
-    subway: null,
-    passengers: "./assets/music/subway_newyork_human.mp3",
-    metal: null,
-    ambient: "./assets/music/subway_tunnel.mp3",
-    breathing: null,
-    footsteps: null
+    human: "./assets/music/subway_newyork_human.mp3",
+    tunnel: "./assets/music/subway_tunnel.mp3"
 };
 
 let storyScenes = [
     {
-        name: "Normal Subway",
         duration: 6000,
         background: "normal",
         dialogue: "It's been a long day..."
     },
     {
-        name: "Feeling Sleepy",
         duration: 5000,
         background: "normal",
         dialogue: "Maybe I should get some rest."
     },
     {
-        name: "Asleep",
         duration: 3000,
         background: "black",
         dialogue: ""
     },
     {
-        name: "First Awakening",
         duration: 5000,
         background: "dark",
         dialogue: "What was that...?"
     },
     {
-        name: "Fully Awake",
         duration: 6000,
         background: "dark",
         dialogue: "Where is everyone?"
     },
     {
-        name: "Nightmare Begins",
         duration: 6000,
         background: "dark",
-        dialogue: "Something isn't right."
+        dialogue: "Something isn't right..."
     }
 ];
 
@@ -83,9 +76,10 @@ function preloadStoryAssets() {
                 path,
                 img => {
                     storyImages[name] = img;
+                    console.log("Image loaded:", path);
                 },
                 error => {
-                    console.error(error);
+                    console.error("Image failed:", path, error);
                 }
             );
         }
@@ -105,49 +99,43 @@ function setupStoryAudio() {
     storyFilter.connect(storyGain);
 
     for (let name in storySoundPaths) {
-        let path = storySoundPaths[name];
-
-        if (!path) continue;
-
-        let looping = [
-            "subway",
-            "passengers",
-            "ambient",
-            "breathing"
-        ].includes(name);
-
         storySounds[name] = new Tone.Player({
-            url: path,
-            loop: looping,
-            volume: name === "subway" ? -10 : -15,
-            fadeIn: 0.2,
-            fadeOut: 0.3,
+            url: storySoundPaths[name],
+            loop: true,
+            volume: -12,
+            fadeIn: 1,
+            fadeOut: 1,
             onerror: console.error
         }).connect(storyFilter);
+
+        storyPlaying[name] = false;
     }
 
     storyAudioReady = true;
 }
 
 function startStory() {
+    setupStoryAudio();
     stopStoryAudio();
 
     storyIndex = 0;
     storyStartTime = millis();
     storyFinished = false;
     storyAudioStage = -1;
-    storyPlayedSounds.clear();
 
     storyLookX = 0;
-    storyLookTarget = 0;
     storyLookAngle = 0;
 
     storyLookedLeft = false;
     storyLookedRight = false;
 
-    gameState = "story";
+    storyFilter.frequency.cancelScheduledValues(Tone.now());
+    storyGain.gain.cancelScheduledValues(Tone.now());
 
-    setupStoryAudio();
+    storyFilter.frequency.value = 18000;
+    storyGain.gain.value = 1;
+
+    gameState = "story";
 }
 
 function drawStory() {
@@ -171,16 +159,20 @@ function drawStory() {
     let viewDrop = 0;
 
     if (storyIndex === 1) {
-        blurAmount = progress * 5;
-        viewDrop = progress * 30;
+        blurAmount = progress * 8;
+        viewDrop = progress * height * 0.04;
 
-        if (progress < 0.5) {
-            eyeOpen =
-                1 - sin(progress * PI * 2) * 0.65;
+        if (progress < 0.3) {
+            eyeOpen = 1 -
+                sin(progress / 0.3 * PI) * 0.7;
+
+        } else if (progress < 0.5) {
+            eyeOpen = 1 -
+                sin((progress - 0.3) / 0.2 * PI) * 0.45;
+
         } else {
-            eyeOpen = 1 - smoothStory(
-                map(progress, 0.5, 1, 0, 1)
-            );
+            eyeOpen = 1 -
+                smoothStory((progress - 0.5) * 2);
         }
     }
 
@@ -189,36 +181,41 @@ function drawStory() {
     }
 
     if (storyIndex === 3) {
-        eyeOpen =
-            sin(progress * PI) * 0.35;
-
-        blurAmount = 4;
+        eyeOpen = sin(progress * PI) * 0.38;
+        blurAmount = 6;
     }
 
     if (storyIndex === 4) {
-        eyeOpen = smoothStory(
-            constrain(progress * 2.5, 0, 1)
-        );
+        eyeOpen = smoothStory(progress * 2);
+        blurAmount = (1 - eyeOpen) * 7;
+    }
 
-        blurAmount = (1 - eyeOpen) * 4;
+    let canLook =
+        storyIndex === 5 ||
+        (storyIndex === 4 && eyeOpen >= 1);
+
+    if (canLook) {
+        updateStoryLook();
     }
 
     drawStoryBackground(
         scene.background,
         blurAmount,
-        viewDrop
+        viewDrop,
+        storyIndex >= 4
     );
 
-    if (storyIndex === 5) {
+    if (storyIndex >= 4) {
         drawStoryLighting();
     }
 
     drawStoryEyelids(eyeOpen);
 
-    if (eyeOpen > 0.15) {
+    if (eyeOpen > 0.3) {
         drawStoryDialogue(
             scene.dialogue,
-            elapsed
+            elapsed,
+            eyeOpen
         );
     }
 
@@ -238,7 +235,8 @@ function smoothStory(value) {
 function drawStoryBackground(
     type,
     blurAmount = 0,
-    viewDrop = 0
+    viewDrop = 0,
+    lookAround = false
 ) {
     background(0);
 
@@ -246,132 +244,54 @@ function drawStoryBackground(
 
     let img = storyImages[type];
 
+    if (!img || !img.width || !img.height) {
+        return;
+    }
+
+    let extraWidth = lookAround
+        ? 1 + storyLookRange * 2 + 0.12
+        : 1.15;
+
+    let ratio = max(
+        width * extraWidth / img.width,
+        height * 1.18 / img.height
+    );
+
     let swayX =
-        sin(millis() * 0.002) * 3;
+        sin(millis() * 0.002) * storySway;
 
     let swayY =
-        sin(millis() * 0.004) * 2;
+        sin(millis() * 0.004) * storySway * 0.5;
 
     push();
 
     translate(
-        swayX,
-        swayY - viewDrop
+        width / 2 + swayX +
+        (lookAround ? storyLookX : 0),
+
+        height / 2 + swayY - viewDrop
     );
 
-    if (img && img.width && img.height) {
-
-        let ratio = max(
-            width / img.width,
-            height / img.height
-        ) * 1.1;
-
-        drawingContext.save();
-
-        drawingContext.filter =
-            `blur(${blurAmount}px)`;
-
-        imageMode(CENTER);
-
-        image(
-            img,
-            width / 2,
-            height / 2,
-            img.width * ratio,
-            img.height * ratio
-        );
-
-        drawingContext.restore();
-
-    } else {
-
-        drawStoryPlaceholderScene(type);
+    if (lookAround) {
+        rotate(storyLookAngle);
     }
 
-    pop();
-}
+    imageMode(CENTER);
 
-function drawStoryPlaceholderScene(type) {
-    let dark = type === "dark";
+    drawingContext.save();
 
-    push();
+    drawingContext.filter =
+        `blur(${blurAmount}px)`;
 
-    rectMode(CORNER);
-    noStroke();
-
-    fill(dark ? 24 : 170);
-
-    rect(
-        -50,
-        -50,
-        width + 100,
-        height + 100
+    image(
+        img,
+        0,
+        0,
+        img.width * ratio,
+        img.height * ratio
     );
 
-    fill(dark ? 12 : 95);
-
-    quad(
-        0, height,
-        width * 0.6, height * 0.45,
-        width * 0.7, height * 0.45,
-        width, height
-    );
-
-    stroke(dark ? 45 : 110);
-    strokeWeight(3);
-
-    line(
-        0, 0,
-        width * 0.65, height * 0.45
-    );
-
-    line(
-        width, 0,
-        width * 0.65, height * 0.45
-    );
-
-    line(
-        0, height,
-        width * 0.65, height * 0.45
-    );
-
-    noStroke();
-
-    fill(dark ? 80 : 240);
-
-    quad(
-        width * 0.43, 0,
-        width * 0.55, 0,
-        width * 0.67, height * 0.4,
-        width * 0.64, height * 0.4
-    );
-
-    fill(dark ? 8 : 70);
-
-    rect(
-        width * 0.04,
-        height * 0.2,
-        width * 0.23,
-        height * 0.28,
-        12
-    );
-
-    fill(dark ? 10 : 90);
-
-    quad(
-        0, height * 0.65,
-        width * 0.28, height * 0.58,
-        width * 0.35, height * 0.8,
-        0, height * 0.95
-    );
-
-    stroke(dark ? 35 : 115);
-    strokeWeight(7);
-
-    line(
-        width * 0.72, 0,
-        width * 0.72, height * 0.88
-    );
+    drawingContext.restore();
 
     pop();
 }
@@ -379,60 +299,100 @@ function drawStoryPlaceholderScene(type) {
 function drawStoryEyelids(eyeOpen) {
     eyeOpen = constrain(eyeOpen, 0, 1);
 
-    if (eyeOpen >= 1) return;
+    if (eyeOpen >= 0.999) return;
 
-    if (eyeOpen <= 0) {
+    if (eyeOpen <= 0.001) {
         background(0);
         return;
     }
 
+    let ctx = drawingContext;
+
+    let blur = eyelidBlur * height / 1080;
+    let padding = blur * 5;
+
     let opening = height * 0.5 * eyeOpen;
 
-    let curve =
-        sin(eyeOpen * PI) * height * 0.15;
+    let curve = min(
+        opening * 0.65,
+        sin(eyeOpen * PI) * height * 0.13
+    );
 
-    let topY =
-        height / 2 - opening;
+    let topY = height / 2 - opening;
+    let bottomY = height / 2 + opening;
 
-    let bottomY =
-        height / 2 + opening;
+    ctx.save();
 
-    push();
+    ctx.fillStyle = "black";
+    ctx.filter = `blur(${blur}px)`;
 
-    noStroke();
-    fill(0);
-
-    beginShape();
-
-    vertex(0, 0);
-    vertex(width, 0);
-    vertex(width, topY + curve);
-
-    quadraticVertex(
-        width / 2,
-        topY - curve,
+    ctx.globalAlpha = constrain(
+        (1 - eyeOpen) * 8,
         0,
+        1
+    );
+
+    ctx.beginPath();
+
+    ctx.moveTo(-padding, -padding);
+    ctx.lineTo(width + padding, -padding);
+
+    ctx.lineTo(
+        width + padding,
         topY + curve
     );
 
-    endShape(CLOSE);
-
-    beginShape();
-
-    vertex(0, height);
-    vertex(width, height);
-    vertex(width, bottomY - curve);
-
-    quadraticVertex(
+    ctx.quadraticCurveTo(
         width / 2,
-        bottomY + curve,
-        0,
+        topY - curve,
+        -padding,
+        topY + curve
+    );
+
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+
+    ctx.moveTo(-padding, height + padding);
+
+    ctx.lineTo(
+        width + padding,
+        height + padding
+    );
+
+    ctx.lineTo(
+        width + padding,
         bottomY - curve
     );
 
-    endShape(CLOSE);
+    ctx.quadraticCurveTo(
+        width / 2,
+        bottomY + curve,
+        -padding,
+        bottomY - curve
+    );
 
-    pop();
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+
+    if (eyeOpen < 0.12) {
+        push();
+
+        rectMode(CORNER);
+        noStroke();
+
+        fill(
+            0,
+            map(eyeOpen, 0, 0.12, 255, 0)
+        );
+
+        rect(0, 0, width, height);
+
+        pop();
+    }
 }
 
 function drawStoryLighting() {
@@ -442,26 +402,24 @@ function drawStoryLighting() {
     noStroke();
 
     let darkness = map(
-        noise(millis() * 0.0015),
+        noise(millis() * 0.001),
         0,
         1,
-        20,
-        150
+        0,
+        storyLighting
     );
 
     fill(0, darkness);
-
-    rect(
-        0,
-        0,
-        width,
-        height
-    );
+    rect(0, 0, width, height);
 
     pop();
 }
 
-function drawStoryDialogue(dialogue, elapsed) {
+function drawStoryDialogue(
+    dialogue,
+    elapsed,
+    eyeOpen = 1
+) {
     if (!dialogue) return;
 
     let visibleText = dialogue.substring(
@@ -469,22 +427,13 @@ function drawStoryDialogue(dialogue, elapsed) {
         floor(elapsed / 55)
     );
 
-    push();
-
-    rectMode(CENTER);
-    noStroke();
-
-    fill(0, 140);
-
-    rect(
-        width / 2,
-        height * 0.82,
-        width * 0.76,
-        85,
-        5
+    let alpha = constrain(
+        map(eyeOpen, 0.3, 0.8, 0, 255),
+        0,
+        255
     );
 
-    fill(235);
+    push();
 
     textFont(bodyFont);
     textAlign(CENTER, CENTER);
@@ -493,12 +442,16 @@ function drawStoryDialogue(dialogue, elapsed) {
         min(width * 0.035, 30)
     );
 
+    drawingContext.shadowColor = "black";
+    drawingContext.shadowBlur = 12;
+
+    noStroke();
+    fill(235, alpha);
+
     text(
         visibleText,
         width / 2,
-        height * 0.82,
-        width * 0.7,
-        75
+        height * 0.82
     );
 
     pop();
@@ -513,7 +466,6 @@ function updateStoryAudio() {
     }
 
     if (storyAudioStage !== storyIndex) {
-
         storyAudioStage = storyIndex;
 
         let filterValues = [
@@ -527,46 +479,42 @@ function updateStoryAudio() {
 
         let gainValues = [
             1,
-            0.35,
+            0.05,
             0,
             0.45,
             0.8,
             1
         ];
 
+        let fadeTimes = [
+            0.5,
+            4,
+            0.8,
+            2,
+            2,
+            2
+        ];
+
         storyFilter.frequency.rampTo(
             filterValues[storyIndex],
-            2
+            fadeTimes[storyIndex]
         );
 
         storyGain.gain.rampTo(
             gainValues[storyIndex],
-            2
+            fadeTimes[storyIndex]
         );
     }
 
     setStoryLoop(
-        "passengers",
+        "human",
         storyIndex <= 1
     );
 
     setStoryLoop(
-        "ambient",
+        "tunnel",
         storyIndex >= 3
     );
-
-    setStoryLoop(
-        "breathing",
-        storyIndex >= 4
-    );
-
-    if (storyIndex === 3) {
-        playStorySoundOnce("metal");
-    }
-
-    if (storyIndex === 5) {
-        playStorySoundOnce("footsteps");
-    }
 }
 
 function setStoryLoop(name, shouldPlay) {
@@ -574,110 +522,30 @@ function setStoryLoop(name, shouldPlay) {
 
     if (!player || !player.loaded) return;
 
-    if (
-        shouldPlay &&
-        player.state !== "started"
-    ) {
+    if (shouldPlay && !storyPlaying[name]) {
         player.start();
+        storyPlaying[name] = true;
     }
 
-    if (
-        !shouldPlay &&
-        player.state === "started"
-    ) {
+    if (!shouldPlay && storyPlaying[name]) {
         player.stop();
+        storyPlaying[name] = false;
     }
-}
-
-function playStorySoundOnce(name) {
-    let player = storySounds[name];
-
-    if (
-        !player ||
-        !player.loaded ||
-        storyPlayedSounds.has(name)
-    ) {
-        return;
-    }
-
-    player.start();
-
-    storyPlayedSounds.add(name);
 }
 
 function stopStoryAudio() {
     for (let name in storySounds) {
-
-        let player = storySounds[name];
-
-        if (player.state === "started") {
-            player.stop();
-        }
+        setStoryLoop(name, false);
     }
 }
 
 function nextStoryScene() {
     if (storyIndex < storyScenes.length - 1) {
-
         storyIndex++;
         storyStartTime = millis();
 
     } else {
-
         storyFinished = true;
-    }
-}
-
-function drawStoryEnd() {
-    drawStoryBackground("dark");
-
-    drawStoryLighting();
-
-    updateStoryAudio();
-
-    push();
-
-    noStroke();
-    fill(230);
-
-    textFont(bodyFont);
-    textAlign(CENTER, CENTER);
-    textSize(28);
-
-    text(
-        "I need to find my phone...",
-        width / 2,
-        height * 0.75
-    );
-
-    pop();
-
-    drawButton(
-        "TAKE OUT PHONE",
-        width / 2,
-        height * 0.88,
-        min(320, width * 0.85),
-        50
-    );
-}
-
-function storyMousePressed() {
-    if (!storyFinished) return;
-
-    if (
-        insideButton(
-            width / 2,
-            height * 0.88,
-            min(320, width * 0.85),
-            50
-        )
-    ) {
-
-        playButtonSound();
-
-        stopStoryAudio();
-
-        gameState = "phone";
     }
 }
 
@@ -688,7 +556,7 @@ function updateStoryLook() {
         1
     );
 
-    storyLookTarget = map(
+    let target = map(
         mousePosition,
         0,
         1,
@@ -696,10 +564,15 @@ function updateStoryLook() {
         -width * storyLookRange
     );
 
+    let smoothAmount = 1 - pow(
+        1 - storyLookSmooth,
+        min(deltaTime, 100) / 16.67
+    );
+
     storyLookX = lerp(
         storyLookX,
-        storyLookTarget,
-        storyLookSmooth
+        target,
+        smoothAmount
     );
 
     storyLookAngle = map(
@@ -716,5 +589,106 @@ function updateStoryLook() {
 
     if (storyLookX < -width * 0.10) {
         storyLookedRight = true;
+    }
+}
+
+function drawStoryLookBackground() {
+    drawStoryBackground(
+        "dark",
+        0,
+        0,
+        true
+    );
+}
+
+function drawStoryEnd() {
+    updateStoryLook();
+
+    drawStoryLookBackground();
+    drawStoryLighting();
+    updateStoryAudio();
+
+    let lookedAround =
+        storyLookedLeft &&
+        storyLookedRight;
+
+    push();
+
+    noStroke();
+    fill(235);
+
+    textFont(bodyFont);
+    textAlign(CENTER, CENTER);
+
+    textSize(
+        min(width * 0.04, 28)
+    );
+
+    drawingContext.shadowColor = "black";
+    drawingContext.shadowBlur = 12;
+
+    if (!lookedAround) {
+        text(
+            "Where is everyone...?",
+            width / 2,
+            height * 0.78
+        );
+
+        fill(180);
+        textSize(18);
+
+        text(
+            "Move your mouse to look around",
+            width / 2,
+            height * 0.92
+        );
+
+    } else {
+        text(
+            "Something isn't right...",
+            width / 2,
+            height * 0.71
+        );
+
+        textSize(24);
+
+        text(
+            "I need to find my phone.",
+            width / 2,
+            height * 0.77
+        );
+    }
+
+    pop();
+
+    if (lookedAround) {
+        drawButton(
+            "TAKE OUT PHONE",
+            width / 2,
+            height * 0.88,
+            min(320, width * 0.85),
+            50
+        );
+    }
+}
+
+function storyMousePressed() {
+    if (!storyFinished) return;
+
+    if (!storyLookedLeft || !storyLookedRight) {
+        return;
+    }
+
+    if (
+        insideButton(
+            width / 2,
+            height * 0.88,
+            min(320, width * 0.85),
+            50
+        )
+    ) {
+        playButtonSound();
+        startPhone();
+        saveGame("phone");
     }
 }

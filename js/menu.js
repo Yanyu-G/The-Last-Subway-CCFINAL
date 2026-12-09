@@ -11,6 +11,7 @@ let backgroundOpacity = 150;
 
 let menuMusic;
 let buttonSound;
+let menuMusicPlaying = false;
 
 let menuButtons = [
     "NEW GAME",
@@ -18,12 +19,6 @@ let menuButtons = [
     "HOW TO PLAY",
     "CREDITS"
 ];
-
-function preload() {
-    menuBackground = loadImage(
-        "./assets/image_menu/subway.png"
-    );
-}
 
 function setup() {
     createCanvas(windowWidth, windowHeight);
@@ -40,13 +35,20 @@ function setup() {
         fontReady = true;
     });
 
+    loadGameImage(
+        "./assets/image_menu/subway.png",
+        img => menuBackground = img
+    );
+
+    preloadStoryAssets();
+    preloadPhoneAssets();
+
     menuMusic = new Tone.Player({
         url: "./assets/music/subway_background.mp3",
         loop: true,
         volume: -12,
         fadeIn: 2,
         fadeOut: 1.5,
-        onload: unlockAudio,
         onerror: console.error
     }).toDestination();
 
@@ -56,12 +58,30 @@ function setup() {
         onerror: console.error
     }).toDestination();
 
+    setupStoryAudio();
+
     document.addEventListener("pointerdown", unlockAudio);
     document.addEventListener("keydown", unlockAudio);
+
+    unlockAudio();
+}
+
+function loadGameImage(path, callback) {
+    loadImage(
+        path,
+        img => {
+            console.log("Image loaded:", path);
+            callback(img);
+        },
+        error => {
+            console.error("Image failed:", path, error);
+        }
+    );
 }
 
 function draw() {
     background(0);
+
     updateMenuMusic();
 
     if (!fontReady) return;
@@ -84,19 +104,11 @@ function draw() {
             break;
 
         case "story":
-            if (typeof drawStory === "function") {
-                drawStory();
-            } else {
-                drawStoryPlaceholder();
-            }
+            drawStory();
             break;
 
         case "phone":
-            if (typeof drawPhone === "function") {
-                drawPhone();
-            } else {
-                drawPhonePlaceholder();
-            }
+            drawPhone();
             break;
     }
 }
@@ -167,28 +179,23 @@ function drawMenu() {
 function drawMenuBackground() {
     background(0);
 
-    if (!menuBackground || !menuBackground.width) {
-        return;
-    }
+    if (!menuBackground) return;
+
+    push();
+
+    imageMode(CENTER);
 
     let ratio = max(
         width / menuBackground.width,
         height / menuBackground.height
     );
 
-    let imgWidth = menuBackground.width * ratio;
-    let imgHeight = menuBackground.height * ratio;
-
-    push();
-
-    imageMode(CENTER);
-
     image(
         menuBackground,
         width / 2,
         height / 2,
-        imgWidth,
-        imgHeight
+        menuBackground.width * ratio,
+        menuBackground.height * ratio
     );
 
     rectMode(CORNER);
@@ -207,6 +214,7 @@ function drawText(content, x, y, size, font, textColor) {
     textFont(font);
     textSize(size);
     textAlign(CENTER, CENTER);
+
     text(content, x, y);
 
     pop();
@@ -236,7 +244,10 @@ function drawButton(label, x, y, w, h) {
 
     if (hover) cursor(HAND);
 
-    while (textWidth(label) > w && textSize() > 10) {
+    while (
+        textWidth(label) > w &&
+        textSize() > 10
+    ) {
         textSize(textSize() - 1);
     }
 
@@ -246,8 +257,6 @@ function drawButton(label, x, y, w, h) {
 }
 
 function drawInstructions() {
-    background(0);
-
     drawText(
         "HOW TO PLAY",
         width / 2,
@@ -258,7 +267,7 @@ function drawInstructions() {
     );
 
     let instructions = [
-        "MOUSE — Interact with objects",
+        "MOUSE — Look around and interact",
         "F — Flashlight",
         "SPACE — Calm down",
         "MICROPHONE — Speak or ask for help"
@@ -279,8 +288,6 @@ function drawInstructions() {
 }
 
 function drawCredits() {
-    background(0);
-
     drawText(
         "CREDITS",
         width / 2,
@@ -319,41 +326,6 @@ function drawCredits() {
     drawBackButton();
 }
 
-function drawStoryPlaceholder() {
-    drawText(
-        "It's been a long day...",
-        width / 2,
-        height / 2 - 30,
-        32,
-        bodyFont,
-        color(220)
-    );
-
-    drawText(
-        "Maybe I should get some rest.",
-        width / 2,
-        height / 2 + 20,
-        25,
-        bodyFont,
-        color(220)
-    );
-
-    drawBackButton();
-}
-
-function drawPhonePlaceholder() {
-    drawText(
-        "PHONE INTERFACE",
-        width / 2,
-        height / 2,
-        45,
-        titleFont,
-        color(220)
-    );
-
-    drawBackButton();
-}
-
 function drawBackButton() {
     drawButton(
         "BACK",
@@ -376,24 +348,24 @@ function mousePressed() {
             if (insideButton(b.x, b.y, b.w, b.h)) {
                 playButtonSound();
 
-                if (i === 0) openStory();
+                if (i === 0) {
+                    startStory();
+                    saveGame("story");
+                }
+
                 if (i === 1) loadGame();
                 if (i === 2) gameState = "instructions";
                 if (i === 3) gameState = "credits";
 
+                updateMenuMusic();
                 return;
             }
         }
-    } else if (
-        gameState === "story" &&
-        typeof storyMousePressed === "function"
-    ) {
+
+    } else if (gameState === "story") {
         storyMousePressed();
 
-    } else if (
-        gameState === "phone" &&
-        typeof phoneMousePressed === "function"
-    ) {
+    } else if (gameState === "phone") {
         phoneMousePressed();
 
     } else if (
@@ -416,30 +388,9 @@ function insideButton(x, y, w, h) {
     );
 }
 
-function openStory() {
-    if (typeof startStory === "function") {
-        startStory();
-    } else {
-        gameState = "story";
-    }
-}
-
-function loadGame() {
-    let savedGame = localStorage.getItem("lastSubwaySave");
-
-    if (savedGame === "story") {
-        openStory();
-    } else {
-        alert("No saved game.");
-    }
-}
-
 async function unlockAudio() {
     try {
-        if (Tone.context.state !== "running") {
-            await Tone.start();
-        }
-
+        await Tone.start();
         updateMenuMusic();
     } catch (error) {
         console.error(error);
@@ -461,12 +412,14 @@ function updateMenuMusic() {
         "credits"
     ].includes(gameState);
 
-    if (shouldPlay && menuMusic.state !== "started") {
+    if (shouldPlay && !menuMusicPlaying) {
         menuMusic.start();
+        menuMusicPlaying = true;
     }
 
-    if (!shouldPlay && menuMusic.state === "started") {
+    if (!shouldPlay && menuMusicPlaying) {
         menuMusic.stop();
+        menuMusicPlaying = false;
     }
 }
 
@@ -481,8 +434,52 @@ async function playButtonSound() {
         } else {
             buttonSound.start();
         }
+
     } catch (error) {
         console.error(error);
+    }
+}
+
+function saveGame(stage) {
+    try {
+        localStorage.setItem("lastSubwaySave", stage);
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+function loadGame() {
+    let savedGame;
+
+    try {
+        savedGame = localStorage.getItem("lastSubwaySave");
+    } catch (error) {
+        console.error(error);
+        return;
+    }
+
+    if (savedGame === "phone") {
+        startStory();
+
+        storyIndex = storyScenes.length - 1;
+        storyFinished = true;
+        storyLookedLeft = true;
+        storyLookedRight = true;
+
+        startPhone();
+
+    } else if (savedGame === "story") {
+        startStory();
+
+    } else {
+        alert("No saved game.");
+    }
+}
+
+function keyPressed() {
+    if (keyCode === ESCAPE) {
+        stopStoryAudio();
+        gameState = "menu";
     }
 }
 
