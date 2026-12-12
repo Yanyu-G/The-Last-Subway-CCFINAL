@@ -221,6 +221,8 @@ function startStory() {
     storyPhoneGlow = 0;
     storyPhoneHover = false;
 
+    storyBackgroundLayout = null;
+
     storyAudioEnabled = true;
 
     gameState = "story";
@@ -240,23 +242,37 @@ function startStory() {
 }
 
 function resumeStory() {
+    stopStoryAudio();
+
     ensureStoryAssets();
 
-    storyScene = 6;
+    storyScene =
+        storySceneDurations.length;
 
     storyStartTime = millis();
     storySceneStart = millis();
 
+    storyLookX = 0;
+    storyLookY = 0;
+
     storyPhonePickedUp = false;
     storyPhoneGlow = 0;
+    storyPhoneHover = false;
+
+    storyBackgroundLayout = null;
 
     storyAudioEnabled = true;
 
     gameState = "story";
 
     setupStoryAudio().then(() => {
-        updateStoryAudio();
-    });
+        if (
+            gameState === "story" ||
+            gameState === "phone"
+        ) {
+            updateStoryAudio();
+        }
+    }).catch(console.error);
 }
 
 function continueStory() {
@@ -1095,10 +1111,22 @@ function drawStoryFindPhone() {
 }
 
 function pickUpStoryPhone() {
-    if (storyPhonePickedUp) return;
+    if (
+        storyPhonePickedUp ||
+        gameState !== "story"
+    ) {
+        return;
+    }
+
+    updateBatterySystem();
+
+    if (isBatteryEmpty()) {
+        startBatteryGameOver();
+
+        return;
+    }
 
     storyPhonePickedUp = true;
-
     storyPhoneHover = false;
 
     if (
@@ -1107,17 +1135,7 @@ function pickUpStoryPhone() {
         playButtonSound();
     }
 
-    if (
-        typeof startPhone === "function"
-    ) {
-        startPhone();
-    }
-
-    if (
-        typeof saveGame === "function"
-    ) {
-        saveGame("phone");
-    }
+    startPhone();
 }
 
 function storyMousePressed() {
