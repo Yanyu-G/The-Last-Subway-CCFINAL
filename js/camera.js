@@ -1100,6 +1100,7 @@ function drawCameraScreen(p) {
     ) {
         drawCameraConnection(v);
     }
+    drawCameraBatteryStatus(v);
 }
 
 function drawCameraBackground(v) {
@@ -1660,17 +1661,25 @@ function drawCameraHints(p) {
     pop();
 }
 
+
 function startCameraDeath() {
     if (camPhase !== "playing") return;
 
     camPhase = "blackout";
+
     camEndingTime = millis();
+
+    stopBatterySystem();
+
+    saveGame("story");
 
     camTarget = null;
     camHints = [];
     camParticles = [];
 
-    stopMonsterGrowl("camera");
+    if (typeof stopMonsterGrowl === "function") {
+        stopMonsterGrowl("camera");
+    }
 
     stopCameraTracking();
 
@@ -1687,9 +1696,14 @@ function startCameraDeath() {
     }
 
     if (camDeathSound?.loaded) {
-        camDeathSound.start();
+        try {
+            camDeathSound.start();
+        } catch (error) {
+            console.error(error);
+        }
     }
 }
+
 
 function startCameraSuccess() {
     if (camPhase !== "playing") return;
@@ -1915,7 +1929,8 @@ function getCameraMenuButton() {
     };
 }
 
-function drawCameraMenuButton() {
+
+function drawCameraMenuButton(success = false) {
     let b = getCameraMenuButton();
 
     let hover = insideButton(
@@ -1930,38 +1945,39 @@ function drawCameraMenuButton() {
     textFont(bodyFont);
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
+
     noStroke();
+
+    fill(
+        hover ? 255 : 160
+    );
 
     textSize(
         min(width * 0.03, 28)
     );
 
-    fill(hover ? 255 : 160);
-
-    if (hover) cursor(HAND);
-
     text(
-        "BACK TO MENU",
+        success
+            ? "BACK TO PHONE"
+            : "RESTART",
+
         b.x,
         b.y
     );
 
+    if (hover) {
+        cursor(HAND);
+    }
+
     pop();
 }
 
+
+
 function returnCameraToMenu() {
-    closePhoneApp();
-
-    if (typeof stopStoryAudio === "function") {
-        stopStoryAudio();
-    }
-
-    gameState = "menu";
-
-    if (typeof startMenuMusic === "function") {
-        startMenuMusic();
-    }
+    restartGameAfterDeath();
 }
+
 
 function cameraBranchMousePressed(p) {
     if (
@@ -2134,3 +2150,119 @@ phoneBranchHandlers.camera = {
     click: cameraBranchMousePressed,
     stop: stopCameraBranch
 };
+
+function drawCameraBatteryStatus(v) {
+    let level = getPhoneBattery();
+
+    let fontSize = min(
+        v.w * 0.024,
+        v.h * 0.045
+    );
+
+    push();
+
+    textFont("Arial");
+    textStyle(NORMAL);
+    textSize(fontSize);
+
+    noStroke();
+
+    fill(230);
+
+    textAlign(LEFT, CENTER);
+
+    text(
+        "No Signal",
+
+        v.x + v.w * 0.025,
+
+        v.y + v.h * 0.045
+    );
+
+    textAlign(CENTER, CENTER);
+
+    text(
+        getPhoneClock(),
+
+        v.x + v.w * 0.5,
+
+        v.y + v.h * 0.045
+    );
+
+    textAlign(RIGHT, CENTER);
+
+    if (isBatteryLow()) {
+        fill(210, 90, 90);
+    } else {
+        fill(230);
+    }
+
+    text(
+        level + "%",
+
+        v.x + v.w * 0.92,
+
+        v.y + v.h * 0.045
+    );
+
+    let bx = v.x + v.w * 0.94;
+    let by = v.y + v.h * 0.045;
+
+    let bw = v.w * 0.035;
+    let bh = v.h * 0.028;
+
+    rectMode(CORNER);
+
+    noFill();
+
+    if (isBatteryLow()) {
+        stroke(210, 90, 90);
+    } else {
+        stroke(230);
+    }
+
+    strokeWeight(0.8);
+
+    rect(
+        bx,
+        by - bh / 2,
+        bw,
+        bh,
+        2
+    );
+
+    noStroke();
+
+    if (isBatteryLow()) {
+        fill(210, 90, 90);
+    } else {
+        fill(230);
+    }
+
+    rect(
+        bx + bw,
+        by - bh * 0.2,
+        bw * 0.10,
+        bh * 0.4
+    );
+
+    if (
+        level > 0 &&
+        shouldBatteryBlink()
+    ) {
+        rect(
+            bx + 1.5,
+
+            by - bh / 2 + 1.5,
+
+            max(
+                0.7,
+                (bw - 3) * level / 100
+            ),
+
+            max(0.7, bh - 3)
+        );
+    }
+
+    pop();
+}
