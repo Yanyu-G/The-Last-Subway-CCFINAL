@@ -1,6 +1,5 @@
 
 let camMonster;
-let camHeartArt;
 
 let camModel;
 let camModelPromise;
@@ -8,60 +7,82 @@ let camVideo;
 let camStream;
 
 let camActive = false;
-let camStarting = false;
 let camRunning = false;
+let camStarting = false;
 let camSession = 0;
 
-let camPoints = [];
-let camArmed = false;
-let camCandidate = "";
-let camCandidateAt = 0;
-let camLastSeen = 0;
-
 let camPhase = "loading";
-let camStatus = "CONNECTING CAMERA...";
+let camStatus = "CONNECTING...";
 
 let camDanger = 0;
 let camApproach = 0;
 
-let camStartTime = 0;
-let camDeathTime = 0;
+let camFinger = null;
+let camLastSeen = 0;
+let camLastDetection = 0;
 
-let camLastBeat = -10000;
-let camPulseAt = -10000;
-let camBeatTimes = [];
+let camMouseMode = false;
 
-let camHeartbeatBuffer;
+let camTarget = null;
+let camParticles = [];
+
+let camNoteIndex = 0;
+let camMissCount = 0;
+let camNextTargetTime = 0;
+
+let camGameStart = 0;
+let camEndingTime = 0;
+
+let camSynth;
+let camHarmony;
+let camDelay;
+let camFilter;
+let camLimiter;
 let camDeathSound;
-let camWaveform;
-let camAudioBus;
 
-let camAudioReady = false;
 let camAudioPromise;
 
-let camBeatPlayers = new Set();
+let camPhoneScale = 0.96;
+let camMonsterStartSize = 0.38;
+let camMonsterEndSize = 0.97;
 
-let camMonsterStartSize = 0.36;
-let camMonsterEndSize = 0.96;
+let camTargetSize = 0.085;
+let camTargetDuration = 3500;
+let camTargetDelay = 180;
 
-let camApproachSpeed = 7;
-let camAcceleration = 0.65;
-let camMaxSpeed = 35;
+let camApproachSpeed = 2.2;
+let camAcceleration = 0.035;
+let camMissPenalty = 14;
+let camHitPush = 8;
 
-let camFastInterval = 400;
-let camMediumInterval = 700;
-let camMinimumInterval = 140;
+let camHintOpacity = 65;
 
-let camFastPush = 10;
-let camMediumPush = 4;
-let camSlowPush = 1.5;
+let camHints = [];
+let camNextHintTime = 0;
+let camLastHint = "";
 
-let camHandSize = 0.23;
+let camHintWords = [
+    "Follow the sound",
+    "Touch the light",
+    "Listen closely",
+    "Find the melody",
+    "Don't lose the rhythm",
+    "One note at a time",
+    "Let the music guide you",
+    "Keep going",
+    "Don't let it reach you"
+];
 
-let camHeartbeatVolume = -3;
-let camDeathVolume = -4;
+let camMelody = [
+    "A3", "C4", "E4", "G4",
+    "E4", "D4", "C4", "E4",
 
-let camBlackoutDuration = 1200;
+    "F4", "A4", "G4", "E4",
+    "D4", "F4", "E4", "D4",
+
+    "C4", "E4", "G4", "C5",
+    "B4", "G4", "E4", "C5"
+];
 
 function loadCameraAssets() {
     if (!camMonster) {
@@ -71,65 +92,82 @@ function loadCameraAssets() {
             console.error
         );
     }
-
-    if (!camHeartArt) {
-        loadImage(
-            "./assets/image_play/heart.png",
-            img => camHeartArt = img,
-            console.error
-        );
-    }
 }
 
 async function setupCameraAudio() {
     await Tone.start();
-
-    if (camAudioReady) return;
 
     if (camAudioPromise) {
         return camAudioPromise;
     }
 
     camAudioPromise = (async () => {
-        camAudioBus = new Tone.Limiter(-2)
+        camLimiter = new Tone.Limiter(-1)
             .toDestination();
 
-        camWaveform = new Tone.Waveform(256);
+        camFilter = new Tone.Filter({
+            frequency: 3500,
+            type: "lowpass"
+        }).connect(camLimiter);
 
-        camAudioBus.connect(camWaveform);
+        camDelay = new Tone.FeedbackDelay({
+            delayTime: 0.32,
+            feedback: 0.24,
+            wet: 0.30
+        }).connect(camFilter);
 
-        camHeartbeatBuffer =
-            new Tone.ToneAudioBuffer();
+        camSynth = new Tone.PolySynth(
+            Tone.Synth,
+            {
+                oscillator: {
+                    type: "sine"
+                },
+
+                envelope: {
+                    attack: 0.008,
+                    decay: 0.45,
+                    sustain: 0.08,
+                    release: 1.2
+                },
+
+                volume: -7
+            }
+        ).connect(camDelay);
+
+        camHarmony = new Tone.PolySynth(
+            Tone.Synth,
+            {
+                oscillator: {
+                    type: "triangle"
+                },
+
+                envelope: {
+                    attack: 0.15,
+                    decay: 0.5,
+                    sustain: 0.15,
+                    release: 1.8
+                },
+
+                volume: -19
+            }
+        ).connect(camFilter);
 
         camDeathSound = new Tone.Player({
             loop: false,
-            volume: camDeathVolume
+            volume: -4
         }).toDestination();
 
-        let results = await Promise.allSettled([
-            camHeartbeatBuffer.load(
-                "./assets/music/heartbeat.mp3"
-            ),
-
-            camDeathSound.load(
+        try {
+            await camDeathSound.load(
                 "./assets/music/death.mp3"
-            )
-        ]);
+            );
 
-        for (let result of results) {
-            if (result.status === "rejected") {
-                console.error(result.reason);
-            }
+        } catch (error) {
+            console.error(error);
         }
-
-        camAudioReady = true;
     })();
 
-    try {
-        await camAudioPromise;
-    } finally {
-        camAudioPromise = null;
-    }
+    return camAudioPromise;
 }
 
 function startCameraBranch() {
@@ -138,25 +176,29 @@ function startCameraBranch() {
     camActive = true;
 
     camPhase = "loading";
-    camStatus = "CONNECTING CAMERA...";
+    camStatus = "CONNECTING...";
 
     camDanger = 0;
     camApproach = 0;
 
-    camPoints = [];
-    camArmed = false;
-
-    camCandidate = "";
-    camCandidateAt = 0;
+    camFinger = null;
     camLastSeen = 0;
 
-    camLastBeat = -10000;
-    camPulseAt = -10000;
+    camMouseMode = false;
 
-    camBeatTimes = [];
+    camTarget = null;
+    camParticles = [];
 
-    camStartTime = 0;
-    camDeathTime = 0;
+    camNoteIndex = 0;
+    camMissCount = 0;
+
+    camGameStart = 0;
+    camEndingTime = 0;
+
+    camHints = [];
+    camLastHint = "";
+
+    camNextHintTime = millis() + 1000;
 
     loadCameraAssets();
 
@@ -166,40 +208,41 @@ function startCameraBranch() {
 }
 
 function startCameraGame() {
-    if (!camActive) return;
+    if (!camActive || camPhase === "playing") {
+        return;
+    }
 
     camPhase = "playing";
 
-    camDanger = 0;
-    camApproach = 0;
+    camGameStart = millis();
 
-    camStartTime = millis();
+    camDanger = 5;
+    camApproach = 0.05;
 
-    camStatus = "KEEP IT AWAY";
+    camNoteIndex = 0;
+    camMissCount = 0;
+
+    camNextTargetTime = millis() + 600;
+    camNextHintTime = millis() + 800;
+
+    camStatus = "LIVE";
 }
 
 async function enableCameraTracking() {
-    if (
-        !camActive ||
-        camStarting ||
-        camRunning
-    ) {
+    if (!camActive || camStarting || camRunning) {
         return;
     }
 
     camStarting = true;
-    camPhase = "loading";
 
     let session = ++camSession;
-    let capture;
     let stream;
+    let capture;
 
     try {
         if (!navigator.mediaDevices?.getUserMedia) {
             throw new Error("CAMERA UNAVAILABLE");
         }
-
-        camStatus = "CONNECTING CAMERA...";
 
         stream = await navigator.mediaDevices.getUserMedia({
             video: {
@@ -207,13 +250,11 @@ async function enableCameraTracking() {
                 height: { ideal: 480 },
                 facingMode: "user"
             },
+
             audio: false
         });
 
-        if (
-            !camActive ||
-            session !== camSession
-        ) {
+        if (!camActive || session !== camSession) {
             stream.getTracks().forEach(
                 track => track.stop()
             );
@@ -239,13 +280,10 @@ async function enableCameraTracking() {
         await capture.elt.play();
 
         await new Promise((resolve, reject) => {
-            let startedAt = performance.now();
+            let start = performance.now();
 
             function checkVideo() {
-                if (
-                    !camActive ||
-                    session !== camSession
-                ) {
+                if (!camActive || session !== camSession) {
                     reject(new Error("CAMERA CANCELLED"));
                     return;
                 }
@@ -263,10 +301,7 @@ async function enableCameraTracking() {
                     return;
                 }
 
-                if (
-                    performance.now() - startedAt >
-                    15000
-                ) {
+                if (performance.now() - start > 15000) {
                     reject(new Error("CAMERA TIMEOUT"));
                     return;
                 }
@@ -277,14 +312,11 @@ async function enableCameraTracking() {
             checkVideo();
         });
 
-        if (
-            !camActive ||
-            session !== camSession
-        ) {
+        if (!camActive || session !== camSession) {
             return;
         }
 
-        camStatus = "LOADING HAND TRACKING...";
+        camStatus = "CONNECTING...";
 
         if (typeof ml5 === "undefined") {
             throw new Error("ML5 NOT LOADED");
@@ -293,20 +325,13 @@ async function enableCameraTracking() {
         if (!camModelPromise) {
             camModelPromise = new Promise(
                 (resolve, reject) => {
-                    let timer = setTimeout(() => {
-                        reject(
-                            new Error("HAND MODEL TIMEOUT")
-                        );
+                    let timeout = setTimeout(() => {
+                        reject(new Error("HAND MODEL TIMEOUT"));
                     }, 30000);
 
                     function finish(model) {
-                        clearTimeout(timer);
+                        clearTimeout(timeout);
                         resolve(model);
-                    }
-
-                    function fail(error) {
-                        clearTimeout(timer);
-                        reject(error);
                     }
 
                     try {
@@ -317,7 +342,6 @@ async function enableCameraTracking() {
                                 maxHands: 1,
                                 flipped: false
                             },
-
                             () => finish(model)
                         );
 
@@ -325,11 +349,18 @@ async function enableCameraTracking() {
                             model &&
                             typeof model.then === "function"
                         ) {
-                            model.then(finish, fail);
+                            model.then(
+                                finish,
+                                error => {
+                                    clearTimeout(timeout);
+                                    reject(error);
+                                }
+                            );
                         }
 
                     } catch (error) {
-                        fail(error);
+                        clearTimeout(timeout);
+                        reject(error);
                     }
                 }
             ).catch(error => {
@@ -340,51 +371,54 @@ async function enableCameraTracking() {
 
         camModel = await camModelPromise;
 
-        if (
-            !camActive ||
-            session !== camSession
-        ) {
+        if (!camActive || session !== camSession) {
             return;
         }
 
         camRunning = true;
+        camLastDetection = performance.now();
 
         camModel.detectStart(
             capture,
-
             results => {
                 if (
-                    !camActive ||
-                    session !== camSession
+                    camActive &&
+                    session === camSession
                 ) {
-                    return;
-                }
+                    camLastDetection =
+                        performance.now();
 
-                if (camPhase === "loading") {
-                    camStatus = "SHOW YOUR HAND";
+                    cameraGotHands(results || []);
 
-                    if (
-                        results &&
-                        results.length > 0
-                    ) {
+                    if (camPhase === "loading") {
                         startCameraGame();
                     }
                 }
-
-                cameraGotHands(results || []);
             }
         );
 
-        camStatus = "SHOW YOUR HAND";
-
         console.log("Camera connected");
-        console.log("Hand tracking started");
+        console.log("HandPose detection started");
 
     } catch (error) {
         console.error(error);
 
+        if (stream) {
+            stream.getTracks().forEach(
+                track => track.stop()
+            );
+        }
+
+        if (capture?.elt) {
+            capture.elt.pause();
+            capture.elt.srcObject = null;
+            capture.remove();
+        }
+
         if (session === camSession) {
-            stopCameraTracking();
+            camVideo = null;
+            camStream = null;
+            camRunning = false;
 
             camPhase = "error";
 
@@ -392,13 +426,6 @@ async function enableCameraTracking() {
                 error.name === "NotAllowedError"
                     ? "CAMERA ACCESS DENIED"
                     : "CAMERA UNAVAILABLE";
-
-        } else {
-            if (stream) {
-                stream.getTracks().forEach(
-                    track => track.stop()
-                );
-            }
         }
 
     } finally {
@@ -408,290 +435,80 @@ async function enableCameraTracking() {
     }
 }
 
-function classifyCameraHand(points) {
-    if (!points || points.length < 21) {
-        return "none";
-    }
-
-    if (!points.every(p =>
-        Number.isFinite(p.x) &&
-        Number.isFinite(p.y)
-    )) {
-        return "none";
-    }
-
-    const distance = (a, b) =>
-        Math.hypot(
-            a.x - b.x,
-            a.y - b.y
-        );
-
-    let palm = Math.max(
-        1,
-        distance(points[0], points[9])
-    );
-
-    let curled = 0;
-    let extended = 0;
-
-    let fingers = [
-        [5, 6, 8],
-        [9, 10, 12],
-        [13, 14, 16],
-        [17, 18, 20]
-    ];
-
-    for (let [base, joint, tip] of fingers) {
-        let reach =
-            distance(points[tip], points[0]) /
-            Math.max(
-                1,
-                distance(points[joint], points[0])
-            );
-
-        let length =
-            distance(
-                points[tip],
-                points[base]
-            ) / palm;
-
-        if (
-            reach < 1.18 ||
-            length < 0.55
-        ) {
-            curled++;
-
-        } else if (
-            reach > 1.20 &&
-            length > 0.65
-        ) {
-            extended++;
-        }
-    }
-
-    if (curled >= 3) return "closed";
-
-    if (extended >= 3) return "open";
-
-    return "uncertain";
-}
-
 function cameraGotHands(hands) {
-    if (!camActive) return;
-
-    let now = performance.now();
-
-    camPoints = hands.length
-        ? hands[0].keypoints || []
-        : [];
-
-    let state = classifyCameraHand(camPoints);
-
-    if (state === "none") {
-        camPoints = [];
-
-        if (now - camLastSeen > 700) {
-            camArmed = false;
-        }
-
-    } else {
-        camLastSeen = now;
-    }
-
-    if (state !== camCandidate) {
-        camCandidate = state;
-        camCandidateAt = now;
-    }
-
-    if (
-        camPhase === "playing" &&
-        now - camCandidateAt >= 35
-    ) {
-        if (state === "open") {
-            camArmed = true;
-        }
-
-        if (
-            state === "closed" &&
-            camArmed
-        ) {
-            camArmed = false;
-
-            triggerCameraBeat();
-        }
-    }
-
-    if (camPhase !== "playing") return;
-
-    if (state === "none") {
-        camStatus = "SHOW YOUR HAND";
-
-    } else if (state === "open") {
-        camStatus = "SQUEEZE";
-
-    } else if (state === "closed") {
-        camStatus = "RELEASE";
-
-    } else {
-        camStatus = "KEEP SQUEEZING";
-    }
-}
-
-function triggerCameraBeat() {
-    if (
-        !camActive ||
-        camPhase !== "playing"
-    ) {
+    if (!camActive || !hands.length) {
         return;
     }
 
-    let now = performance.now();
-    let gap = now - camLastBeat;
+    let point = hands[0].keypoints?.[8];
 
-    if (gap < camMinimumInterval) return;
+    if (!point) return;
 
-    camLastBeat = now;
-    camPulseAt = now;
+    let videoW =
+        camVideo?.elt?.videoWidth || 640;
 
-    camBeatTimes.push(now);
+    let videoH =
+        camVideo?.elt?.videoHeight || 480;
 
-    let pushBack = camSlowPush;
-
-    if (gap <= camFastInterval) {
-        pushBack = camFastPush;
-
-    } else if (gap <= camMediumInterval) {
-        pushBack = camMediumPush;
-    }
-
-    camDanger = max(
+    let nx = constrain(
+        map(
+            point.x,
+            videoW * 0.08,
+            videoW * 0.92,
+            1,
+            0
+        ),
         0,
-        camDanger - pushBack
+        1
     );
 
-    playCameraHeartbeat();
-}
+    let ny = constrain(
+        map(
+            point.y,
+            videoH * 0.08,
+            videoH * 0.92,
+            0,
+            1
+        ),
+        0,
+        1
+    );
 
-function playCameraHeartbeat() {
     if (
-        !camActive ||
-        camPhase !== "playing" ||
-        !camHeartbeatBuffer ||
-        !camHeartbeatBuffer.loaded ||
-        !camAudioBus
+        !camFinger ||
+        performance.now() - camLastSeen > 500
     ) {
-        return;
-    }
-
-    try {
-        if (camBeatPlayers.size >= 8) {
-            let oldest =
-                camBeatPlayers.values().next().value;
-
-            oldest.stop();
-        }
-
-        let player = new Tone.Player(
-            camHeartbeatBuffer
-        ).connect(camAudioBus);
-
-        player.volume.value =
-            camHeartbeatVolume;
-
-        camBeatPlayers.add(player);
-
-        player.onstop = () => {
-            camBeatPlayers.delete(player);
-            player.dispose();
+        camFinger = {
+            x: nx,
+            y: ny
         };
 
-        player.start();
+    } else {
+        camFinger.x = lerp(
+            camFinger.x,
+            nx,
+            0.48
+        );
 
-    } catch (error) {
-        console.error(
-            "Heartbeat playback failed:",
-            error
+        camFinger.y = lerp(
+            camFinger.y,
+            ny,
+            0.48
         );
     }
-}
 
-function stopCameraHeartbeat() {
-    for (let player of [...camBeatPlayers]) {
-        try {
-            player.stop();
-        } catch (error) {
-            console.error(error);
-        }
-    }
-
-    camBeatPlayers.clear();
-}
-
-function getCameraBPM() {
-    let now = performance.now();
-
-    camBeatTimes = camBeatTimes.filter(
-        time => now - time < 4000
-    );
-
-    return camBeatTimes.length * 15;
-}
-
-function updateCameraBranch() {
-    if (!camActive) return;
-
-    if (camPhase === "playing") {
-        let dt = min(deltaTime, 100) / 1000;
-
-        let elapsed =
-            (millis() - camStartTime) / 1000;
-
-        let speed = min(
-            camMaxSpeed,
-
-            camApproachSpeed +
-            elapsed * camAcceleration
-        );
-
-        camDanger = constrain(
-            camDanger + speed * dt,
-            0,
-            100
-        );
-
-        let smooth = 1 - pow(
-            0.90,
-            dt * 60
-        );
-
-        camApproach = lerp(
-            camApproach,
-            camDanger / 100,
-            smooth
-        );
-
-        if (camDanger >= 100) {
-            startCameraDeath();
-        }
-    }
-
-    if (
-        camPhase === "blackout" &&
-        millis() - camDeathTime >=
-        camBlackoutDuration
-    ) {
-        camPhase = "dead";
-    }
+    camLastSeen = performance.now();
 }
 
 function getLandscapePhoneLayout() {
-    if (!phoneImage || !phoneImage.width) {
-        return null;
-    }
+    if (!phoneImage) return null;
 
     let scaleFactor = min(
-        width * 0.96 / phoneImage.height,
-        height * 0.94 / phoneImage.width
+        width * camPhoneScale /
+        phoneImage.height,
+
+        height * 0.88 /
+        phoneImage.width
     );
 
     let originalW =
@@ -706,24 +523,6 @@ function getLandscapePhoneLayout() {
     let x = width / 2 - w / 2;
     let y = height / 2 - h / 2;
 
-    let screenX =
-        x + originalH *
-        (
-            1 -
-            phoneScreenArea.y -
-            phoneScreenArea.h
-        );
-
-    let screenY =
-        y + originalW *
-        phoneScreenArea.x;
-
-    let screenW =
-        originalH * phoneScreenArea.h;
-
-    let screenH =
-        originalW * phoneScreenArea.w;
-
     return {
         x,
         y,
@@ -731,21 +530,470 @@ function getLandscapePhoneLayout() {
         h,
         originalW,
         originalH,
-        screenX,
-        screenY,
-        screenW,
-        screenH
+
+        screenX:
+            x + originalH * (
+                1 -
+                phoneScreenArea.y -
+                phoneScreenArea.h
+            ),
+
+        screenY:
+            y + originalW *
+            phoneScreenArea.x,
+
+        screenW:
+            originalH *
+            phoneScreenArea.h,
+
+        screenH:
+            originalW *
+            phoneScreenArea.w
     };
 }
 
+function getCameraView(p) {
+    return {
+        x: p.screenX,
+        y: p.screenY,
+        w: p.screenW,
+        h: p.screenH
+    };
+}
+
+function getCameraPointer(v) {
+    if (camMouseMode) {
+        if (
+            mouseX < v.x ||
+            mouseX > v.x + v.w ||
+            mouseY < v.y ||
+            mouseY > v.y + v.h
+        ) {
+            return null;
+        }
+
+        return {
+            x: mouseX,
+            y: mouseY
+        };
+    }
+
+    if (
+        !camFinger ||
+        performance.now() - camLastSeen > 500
+    ) {
+        return null;
+    }
+
+    return {
+        x: v.x + camFinger.x * v.w,
+        y: v.y + camFinger.y * v.h
+    };
+}
+
+function spawnCameraTarget(v) {
+    let r = min(v.w, v.h) * camTargetSize;
+
+    let pointer = getCameraPointer(v);
+
+    let nx;
+    let ny;
+
+    for (let i = 0; i < 40; i++) {
+        nx = random(0.13, 0.87);
+        ny = random(0.17, 0.82);
+
+        if (!pointer) break;
+
+        let tx = v.x + nx * v.w;
+        let ty = v.y + ny * v.h;
+
+        if (
+            dist(
+                tx,
+                ty,
+                pointer.x,
+                pointer.y
+            ) > r * 3
+        ) {
+            break;
+        }
+    }
+
+    let progress =
+        camNoteIndex / camMelody.length;
+
+    let duration = lerp(
+        camTargetDuration,
+        2400,
+        progress
+    );
+
+    camTarget = {
+        x: nx,
+        y: ny,
+        born: millis(),
+        duration,
+        armed: false
+    };
+}
+
+function getCameraTargetPosition(v) {
+    if (!camTarget) return null;
+
+    return {
+        x: v.x + camTarget.x * v.w,
+        y: v.y + camTarget.y * v.h,
+
+        r: min(v.w, v.h) *
+            camTargetSize
+    };
+}
+
+function checkCameraTarget(v) {
+    if (!camTarget) return;
+
+    let t = getCameraTargetPosition(v);
+    let pointer = getCameraPointer(v);
+
+    let age =
+        millis() - camTarget.born;
+
+    if (age > camTarget.duration) {
+        missCameraTarget();
+        return;
+    }
+
+    if (!pointer) return;
+
+    let distance = dist(
+        pointer.x,
+        pointer.y,
+        t.x,
+        t.y
+    );
+
+    if (distance > t.r * 1.15) {
+        camTarget.armed = true;
+    }
+
+    if (
+        camTarget.armed &&
+        age > 100 &&
+        distance <= t.r
+    ) {
+        hitCameraTarget(v);
+    }
+}
+
+function hitCameraTarget(v) {
+    if (
+        !camTarget ||
+        camPhase !== "playing"
+    ) {
+        return;
+    }
+
+    let t =
+        getCameraTargetPosition(v);
+
+    let index = camNoteIndex;
+
+    playCameraNote(index);
+
+    createCameraParticles(
+        t.x,
+        t.y,
+        t.r
+    );
+
+    camDanger = max(
+        0,
+        camDanger - camHitPush
+    );
+
+    camNoteIndex++;
+
+    camTarget = null;
+
+    camNextTargetTime =
+        millis() + camTargetDelay;
+
+    if (
+        camNoteIndex >= camMelody.length
+    ) {
+        startCameraSuccess();
+    }
+}
+
+function missCameraTarget() {
+    camMissCount++;
+
+    camDanger = min(
+        100,
+        camDanger + camMissPenalty
+    );
+
+    camTarget = null;
+
+    camNextTargetTime =
+        millis() + 350;
+
+    if (camDanger >= 100) {
+        startCameraDeath();
+    }
+}
+
+function playCameraNote(index) {
+    if (!camSynth) return;
+
+    let note = camMelody[index];
+
+    if (!note) return;
+
+    let now = Tone.now();
+
+    let progress =
+        index / camMelody.length;
+
+    let brightness = lerp(
+        1800,
+        6500,
+        progress
+    );
+
+    if (camFilter) {
+        camFilter.frequency.rampTo(
+            brightness,
+            0.25
+        );
+    }
+
+    try {
+        camSynth.triggerAttackRelease(
+            note,
+            0.45,
+            now,
+            0.85
+        );
+
+        if (
+            index >= 8 &&
+            index % 4 === 0 &&
+            camHarmony
+        ) {
+            let bassNotes = [
+                "A3",
+                "C3",
+                "F3",
+                "G3",
+                "C3",
+                "G3"
+            ];
+
+            let bass = bassNotes[
+                floor(index / 4) %
+                bassNotes.length
+            ];
+
+            camHarmony.triggerAttackRelease(
+                bass,
+                1.2,
+                now,
+                0.5
+            );
+        }
+
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+function createCameraParticles(x, y, r) {
+    camParticles.push({
+        type: "ring",
+        x,
+        y,
+        r,
+        born: millis(),
+        duration: 650
+    });
+
+    for (let i = 0; i < 18; i++) {
+        let angle = random(TWO_PI);
+
+        camParticles.push({
+            type: "dot",
+
+            x,
+            y,
+
+            vx: cos(angle) *
+                random(18, 65),
+
+            vy: sin(angle) *
+                random(18, 65),
+
+            size: random(1.5, 4),
+
+            born: millis(),
+
+            duration: random(350, 850)
+        });
+    }
+}
+
+function drawCameraParticles() {
+    let now = millis();
+
+    camParticles = camParticles.filter(
+        p => now - p.born < p.duration
+    );
+
+    push();
+
+    for (let p of camParticles) {
+        let progress = constrain(
+            (now - p.born) / p.duration,
+            0,
+            1
+        );
+
+        let alpha =
+            220 * (1 - progress);
+
+        if (p.type === "ring") {
+            noFill();
+
+            stroke(
+                245,
+                alpha
+            );
+
+            strokeWeight(1.5);
+
+            circle(
+                p.x,
+                p.y,
+                p.r * 2 *
+                (1 + progress * 1.8)
+            );
+
+        } else {
+            noStroke();
+
+            fill(
+                245,
+                alpha
+            );
+
+            circle(
+                p.x + p.vx * progress,
+                p.y + p.vy * progress,
+                p.size
+            );
+        }
+    }
+
+    pop();
+}
+
+function updateCameraBranch(v) {
+    if (
+        camPhase === "loading" &&
+        camRunning &&
+        performance.now() - camLastDetection > 12000
+    ) {
+        stopCameraTracking();
+
+        camPhase = "error";
+        camStatus = "TRACKING UNAVAILABLE";
+    }
+
+    if (camPhase === "playing") {
+        let dt = min(deltaTime, 100) / 1000;
+
+        let elapsed =
+            (millis() - camGameStart) / 1000;
+
+        let speed = min(
+            9,
+
+            camApproachSpeed +
+            elapsed * camAcceleration
+        );
+
+        camDanger = constrain(
+            camDanger + speed * dt,
+            0,
+            100
+        );
+
+        camApproach = lerp(
+            camApproach,
+            camDanger / 100,
+            1 - pow(0.90, dt * 60)
+        );
+
+        if (camDanger >= 100) {
+            startCameraDeath();
+            return;
+        }
+
+        if (
+            !camTarget &&
+            millis() >= camNextTargetTime
+        ) {
+            spawnCameraTarget(v);
+        }
+
+        checkCameraTarget(v);
+    }
+
+    if (camPhase === "success") {
+        camApproach = lerp(
+            camApproach,
+            0,
+            0.04
+        );
+
+        if (
+            millis() - camEndingTime > 3500
+        ) {
+            camPhase = "escaped";
+            camEndingTime = millis();
+
+            if (
+                typeof stopStoryAudio === "function"
+            ) {
+                stopStoryAudio();
+            }
+        }
+    }
+
+    if (
+        camPhase === "blackout" &&
+        millis() - camEndingTime >= 1200
+    ) {
+        camPhase = "dead";
+    }
+}
+
 function drawCameraLandscape() {
-    updateCameraBranch();
+    let p = getLandscapePhoneLayout();
+
+    if (!p) return;
+
+    let v = getCameraView(p);
+
+    updateCameraBranch(v);
 
     if (
         camPhase === "blackout" ||
-        camPhase === "dead"
+        camPhase === "dead" ||
+        camPhase === "escaped"
     ) {
-        drawCameraDeath();
+        drawCameraEnding();
         return;
     }
 
@@ -753,19 +1001,20 @@ function drawCameraLandscape() {
     drawStoryLighting();
     updateStoryAudio();
 
-    let p = getLandscapePhoneLayout();
-
-    if (!p) return;
-
     push();
 
     rectMode(CORNER);
+
     noStroke();
-    fill(0, 100);
+
+    fill(0, 110);
 
     rect(0, 0, width, height);
 
     pop();
+
+    updateCameraHints(p);
+    drawCameraHints(p);
 
     push();
 
@@ -791,59 +1040,7 @@ function drawCameraLandscape() {
     push();
 
     drawingContext.save();
-    drawingContext.beginPath();
 
-    drawingContext.rect(
-        p.screenX,
-        p.screenY,
-        p.screenW,
-        p.screenH
-    );
-
-    drawingContext.clip();
-
-    drawCameraScreen(p);
-
-    drawingContext.restore();
-
-    pop();
-}
-
-function getCameraView(p) {
-    return {
-        x: p.screenX,
-
-        y: p.screenY +
-            p.screenH * 0.10,
-
-        w: p.screenW,
-
-        h: p.screenH * 0.78
-    };
-}
-
-function drawCameraScreen(p) {
-    let v = getCameraView(p);
-
-    drawCameraBackground(v);
-
-    drawCameraMonster(v);
-
-    drawCameraHeart(v);
-
-    drawCameraWaveform(v);
-
-    drawCameraHand(v);
-
-    drawCameraLabels(p, v);
-
-    drawCameraControls(p);
-}
-
-function drawCameraBackground(v) {
-    push();
-
-    drawingContext.save();
     drawingContext.beginPath();
 
     drawingContext.rect(
@@ -855,8 +1052,51 @@ function drawCameraBackground(v) {
 
     drawingContext.clip();
 
+    drawCameraScreen(p);
+
+    drawingContext.restore();
+
+    pop();
+
+    if (camPhase === "success") {
+        drawCameraSuccessFade();
+    }
+}
+
+function drawCameraScreen(p) {
+    let v = getCameraView(p);
+
+    drawCameraBackground(v);
+
+    drawCameraMonster(v);
+
+    drawCameraParticles();
+
+    if (camPhase === "playing") {
+        drawCameraTarget(v);
+
+        drawCameraFinger(v);
+
+        drawCameraProgress(v);
+    }
+
+    drawCameraStatus(v);
+
+    if (
+        camPhase === "loading" ||
+        camPhase === "error"
+    ) {
+        drawCameraConnection(v);
+    }
+}
+
+function drawCameraBackground(v) {
+    push();
+
     rectMode(CORNER);
+
     noStroke();
+
     fill(0);
 
     rect(
@@ -872,24 +1112,23 @@ function drawCameraBackground(v) {
         let ratio = max(
             v.w / img.width,
             v.h / img.height
-        ) * 1.04;
+        ) * 1.03;
 
-        let shake =
-            camDanger > 80
-                ? (camDanger - 80) * 0.12
-                : 0;
+        let sway =
+            sin(millis() * 0.0015) *
+            v.w * 0.004;
 
         imageMode(CENTER);
 
         image(
             img,
 
-            v.x + v.w / 2 +
-            sin(millis() * 0.06) * shake,
+            v.x + v.w / 2 + sway,
 
             v.y + v.h / 2,
 
             img.width * ratio,
+
             img.height * ratio
         );
     }
@@ -898,12 +1137,16 @@ function drawCameraBackground(v) {
 
     let gradient = ctx.createRadialGradient(
         v.x + v.w / 2,
+
         v.y + v.h / 2,
-        v.h * 0.13,
+
+        v.h * 0.1,
 
         v.x + v.w / 2,
+
         v.y + v.h / 2,
-        v.w * 0.65
+
+        max(v.w, v.h) * 0.65
     );
 
     gradient.addColorStop(
@@ -925,472 +1168,583 @@ function drawCameraBackground(v) {
         v.h
     );
 
-    drawingContext.restore();
-
     pop();
 }
 
 function drawCameraMonster(v) {
-    if (
-        !camMonster ||
-        !camMonster.width ||
-        !camMonster.height
-    ) {
+    if (!camMonster || !camMonster.width) {
         return;
     }
-
-    let targetH = lerp(
-        v.h * camMonsterStartSize,
-        v.h * camMonsterEndSize,
-        camApproach
-    );
 
     let ratio =
         camMonster.width /
         camMonster.height;
 
+    let targetHeight = lerp(
+        v.h * camMonsterStartSize,
+        v.h * camMonsterEndSize,
+        camApproach
+    );
+
     let h = min(
-        targetH,
-        v.h * 0.96,
-        v.w * 0.72 / ratio
+        targetHeight,
+        v.h * 0.97,
+        v.w * 0.85 / ratio
     );
 
     let w = h * ratio;
 
-    let walk =
-        sin(millis() * 0.004) *
-        v.w * 0.006 *
-        (0.3 + camApproach);
+    let sway =
+        sin(millis() * 0.002) *
+        v.w * 0.004;
 
     let x =
-        v.x + v.w / 2 + walk;
+        v.x + v.w / 2 + sway;
 
-    let footY = lerp(
-        v.y + v.h * 0.71,
-        v.y + v.h * 0.98,
+    let bottom = lerp(
+        v.y + v.h * 0.73,
+        v.y + v.h * 0.99,
         camApproach
     );
 
-    let topY = constrain(
-        footY - h,
-        v.y + v.h * 0.02,
+    let y = constrain(
+        bottom - h,
+        v.y + v.h * 0.01,
         v.y + v.h - h
     );
 
-    push();
-
-    drawingContext.save();
-    drawingContext.beginPath();
-
-    drawingContext.rect(
-        v.x,
-        v.y,
-        v.w,
-        v.h
+    let opacity = lerp(
+        225,
+        255,
+        camApproach
     );
 
-    drawingContext.clip();
+    if (camPhase === "success") {
+        opacity *= constrain(
+            1 -
+            (millis() - camEndingTime) / 2200,
+            0,
+            1
+        );
+    }
+
+    push();
 
     imageMode(CORNER);
 
     tint(
         255,
-        lerp(170, 255, camApproach)
+        opacity
     );
 
     image(
         camMonster,
+
         x - w / 2,
-        topY,
+
+        y,
+
         w,
+
         h
     );
-
-    drawingContext.restore();
 
     pop();
 }
 
-function drawCameraHeart(v) {
-    if (
-        !camHeartArt ||
-        !camHeartArt.width
-    ) {
-        return;
-    }
+function drawCameraTarget(v) {
+    if (!camTarget) return;
+
+    let t =
+        getCameraTargetPosition(v);
 
     let age =
-        performance.now() - camPulseAt;
+        millis() - camTarget.born;
 
-    let pulse =
-        exp(-age / 100) +
-        0.55 * exp(
-            -pow(
-                (age - 180) / 70,
-                2
-            )
+    let progress = constrain(
+        age / camTarget.duration,
+        0,
+        1
+    );
+
+    let appear = constrain(
+        age / 250,
+        0,
+        1
+    );
+
+    let outerRadius =
+        t.r * lerp(
+            1.9,
+            1,
+            progress
         );
-
-    let maxSize =
-        min(v.w * 0.13, v.h * 0.27);
-
-    let ratio =
-        camHeartArt.width /
-        camHeartArt.height;
-
-    let h = maxSize *
-        (1 + pulse * 0.28);
-
-    let w = h * ratio;
-
-    push();
-
-    imageMode(CENTER);
-
-    tint(
-        255,
-        205 + min(50, pulse * 50)
-    );
-
-    image(
-        camHeartArt,
-
-        v.x + v.w * 0.11,
-
-        v.y + v.h * 0.70,
-
-        w,
-        h
-    );
-
-    pop();
-}
-
-function drawCameraWaveform(v) {
-    let samples = camWaveform
-        ? camWaveform.getValue()
-        : new Float32Array(256);
-
-    let x = v.x + v.w * 0.035;
-    let y = v.y + v.h * 0.87;
-
-    let w = v.w * 0.29;
-    let h = v.h * 0.18;
-
-    push();
-
-    noFill();
-
-    stroke(225, 210);
-
-    strokeWeight(
-        max(1, v.h * 0.003)
-    );
-
-    beginShape();
-
-    for (let i = 0; i < samples.length; i++) {
-        vertex(
-            x +
-            i / (samples.length - 1) * w,
-
-            y + samples[i] * h
-        );
-    }
-
-    endShape();
-
-    pop();
-}
-
-function drawCameraHand(v) {
-    if (
-        camPoints.length < 21 ||
-        performance.now() - camLastSeen > 700
-    ) {
-        return;
-    }
-
-    let w = v.w * camHandSize;
-    let h = v.h * 0.47;
-
-    let x =
-        v.x + v.w - w -
-        v.w * 0.035;
-
-    let y =
-        v.y + v.h - h -
-        v.h * 0.045;
-
-    drawCameraHandSkeleton(
-        x,
-        y,
-        w,
-        h
-    );
-}
-
-function drawCameraHandSkeleton(x, y, w, h) {
-    if (camPoints.length < 21) return;
-
-    let minX = Math.min(
-        ...camPoints.map(p => p.x)
-    );
-
-    let maxX = Math.max(
-        ...camPoints.map(p => p.x)
-    );
-
-    let minY = Math.min(
-        ...camPoints.map(p => p.y)
-    );
-
-    let maxY = Math.max(
-        ...camPoints.map(p => p.y)
-    );
-
-    let centerX = (minX + maxX) / 2;
-    let centerY = (minY + maxY) / 2;
-
-    let scaleValue = min(
-        w * 0.85 / max(1, maxX - minX),
-        h * 0.85 / max(1, maxY - minY)
-    );
-
-    let points = camPoints.map(p => ({
-        x:
-            x + w / 2 -
-            (p.x - centerX) * scaleValue,
-
-        y:
-            y + h / 2 +
-            (p.y - centerY) * scaleValue
-    }));
-
-    let chains = [
-        [0, 1, 2, 3, 4],
-        [0, 5, 6, 7, 8],
-        [5, 9, 10, 11, 12],
-        [9, 13, 14, 15, 16],
-        [13, 17, 18, 19, 20],
-        [0, 17]
-    ];
 
     push();
 
     drawingContext.shadowColor =
-        "rgba(255,255,255,0.45)";
+        "rgba(255,255,255,0.8)";
 
-    drawingContext.shadowBlur = 5;
-
-    noFill();
-    stroke(235, 220);
-
-    strokeWeight(
-        max(1, w * 0.009)
-    );
-
-    for (let chain of chains) {
-        beginShape();
-
-        for (let index of chain) {
-            vertex(
-                points[index].x,
-                points[index].y
-            );
-        }
-
-        endShape();
-    }
+    drawingContext.shadowBlur = 18;
 
     noStroke();
-    fill(245);
 
-    for (let point of points) {
+    fill(
+        235,
+        25 * appear
+    );
+
+    circle(
+        t.x,
+        t.y,
+        t.r * 2
+    );
+
+    noFill();
+
+    stroke(
+        235,
+        230 * appear
+    );
+
+    strokeWeight(2);
+
+    circle(
+        t.x,
+        t.y,
+        t.r * 2
+    );
+
+    drawingContext.shadowBlur = 4;
+
+    stroke(
+        220,
+        110 * appear
+    );
+
+    strokeWeight(1);
+
+    circle(
+        t.x,
+        t.y,
+        outerRadius * 2
+    );
+
+    noStroke();
+
+    fill(
+        240,
+        160 * appear
+    );
+
+    circle(
+        t.x,
+        t.y,
+        4
+    );
+
+    pop();
+}
+
+function drawCameraFinger(v) {
+    let pointer =
+        getCameraPointer(v);
+
+    if (!pointer) return;
+
+    push();
+
+    drawingContext.shadowColor =
+        "rgba(255,255,255,0.9)";
+
+    drawingContext.shadowBlur = 12;
+
+    noStroke();
+
+    fill(255, 45);
+
+    circle(
+        pointer.x,
+        pointer.y,
+        23
+    );
+
+    fill(255, 240);
+
+    circle(
+        pointer.x,
+        pointer.y,
+        9
+    );
+
+    pop();
+}
+
+function drawCameraProgress(v) {
+    let count = camMelody.length;
+
+    let gap = min(
+        v.w * 0.022,
+        17
+    );
+
+    let total =
+        (count - 1) * gap;
+
+    let startX =
+        v.x + v.w / 2 - total / 2;
+
+    let y =
+        v.y + v.h * 0.955;
+
+    push();
+
+    noStroke();
+
+    for (let i = 0; i < count; i++) {
+        if (i < camNoteIndex) {
+            fill(235, 220);
+
+            drawingContext.shadowColor =
+                "white";
+
+            drawingContext.shadowBlur = 5;
+
+        } else {
+            fill(180, 55);
+
+            drawingContext.shadowBlur = 0;
+        }
+
         circle(
-            point.x,
-            point.y,
-            max(3, w * 0.025)
+            startX + i * gap,
+            y,
+            4.5
         );
     }
 
     pop();
 }
 
-function drawCameraLabels(p, v) {
-    let size =
-        min(p.screenW * 0.024,
-            p.screenH * 0.047);
-
+function drawCameraStatus(v) {
     push();
 
     textFont("Arial");
-    textSize(size);
+    textStyle(NORMAL);
+
+    textSize(
+        min(
+            v.w * 0.021,
+            v.h * 0.045
+        )
+    );
 
     noStroke();
-    fill(220);
+
+    fill(230, 160);
 
     textAlign(LEFT, CENTER);
 
     text(
         "CAMERA",
 
-        p.screenX +
-        p.screenW * 0.035,
-
-        p.screenY +
-        p.screenH * 0.05
-    );
-
-    textAlign(CENTER, CENTER);
-
-    text(
-        "00:00",
-
-        p.screenX +
-        p.screenW / 2,
-
-        p.screenY +
-        p.screenH * 0.05
-    );
-
-    textAlign(RIGHT, CENTER);
-
-    text(
-        camRunning ? "LIVE     5%" : "5%",
-
-        p.screenX +
-        p.screenW * 0.965,
-
-        p.screenY +
-        p.screenH * 0.05
-    );
-
-    textAlign(LEFT, CENTER);
-
-    fill(230);
-
-    text(
-        "FEAR " +
-        round(camDanger) + "%",
-
         v.x + v.w * 0.035,
 
-        v.y + v.h * 0.95
+        v.y + v.h * 0.05
     );
 
     textAlign(RIGHT, CENTER);
 
+    let label = camMouseMode
+        ? "TEST"
+        : camRunning
+            ? "LIVE"
+            : "...";
+
     text(
-        getCameraBPM() + " BPM",
+        label,
 
         v.x + v.w * 0.965,
 
-        v.y + v.h * 0.95
+        v.y + v.h * 0.05
     );
 
     pop();
 }
 
-function getCameraHomeButton(p) {
-    return {
-        x:
-            p.screenX +
-            p.screenW * 0.10,
-
-        y:
-            p.screenY +
-            p.screenH * 0.94,
-
-        w: p.screenW * 0.18,
-        h: p.screenH * 0.10
-    };
-}
-
-function getCameraRetryButton(p) {
-    return {
-        x:
-            p.screenX +
-            p.screenW / 2,
-
-        y:
-            p.screenY +
-            p.screenH * 0.94,
-
-        w: p.screenW * 0.50,
-        h: p.screenH * 0.10
-    };
-}
-
-function drawCameraControls(p) {
+function drawCameraConnection(v) {
     push();
 
     textFont("Arial");
-    textAlign(CENTER, CENTER);
+    textStyle(NORMAL);
 
-    textSize(
-        min(
-            p.screenW * 0.023,
-            p.screenH * 0.045
-        )
-    );
+    textAlign(CENTER, CENTER);
 
     noStroke();
 
-    let label = camStatus;
+    fill(220, 150);
 
-    if (
-        camPhase === "playing" &&
-        camDanger >= 75
-    ) {
-        label = "FASTER. KEEP SQUEEZING.";
-    }
-
-    if (camPhase === "error") {
-        label = "CLICK TO RETRY";
-    }
-
-    fill(225);
+    textSize(
+        min(
+            v.w * 0.032,
+            v.h * 0.06
+        )
+    );
 
     text(
-        label,
+        camStatus,
 
-        p.screenX +
-        p.screenW / 2,
+        v.x + v.w / 2,
 
-        p.screenY +
-        p.screenH * 0.94
+        v.y + v.h * 0.13
     );
-
-    let b = getCameraHomeButton(p);
-
-    let hover = insideButton(
-        b.x,
-        b.y,
-        b.w,
-        b.h
-    );
-
-    fill(hover ? 255 : 160);
-
-    text("‹ Home", b.x, b.y);
-
-    if (hover) cursor(HAND);
 
     if (camPhase === "error") {
-        let retry = getCameraRetryButton(p);
-
-        if (
-            insideButton(
-                retry.x,
-                retry.y,
-                retry.w,
-                retry.h
+        textSize(
+            min(
+                v.w * 0.024,
+                v.h * 0.045
             )
-        ) {
-            cursor(HAND);
-        }
+        );
+
+        text(
+            "CLICK TO RETRY",
+
+            v.x + v.w / 2,
+
+            v.y + v.h * 0.22
+        );
+
+        text(
+            "PRESS M FOR MOUSE MODE",
+
+            v.x + v.w / 2,
+
+            v.y + v.h * 0.30
+        );
     }
+
+    pop();
+}
+
+function getCameraHintZones(p) {
+    let gap = 6;
+
+    return [
+        {
+            x: gap,
+            y: gap,
+
+            w: width - gap * 2,
+
+            h: p.y - gap * 2
+        },
+
+        {
+            x: gap,
+
+            y: p.y + p.h + gap,
+
+            w: width - gap * 2,
+
+            h: height - p.y -
+                p.h - gap * 2
+        },
+
+        {
+            x: gap,
+            y: p.y,
+
+            w: p.x - gap * 2,
+
+            h: p.h
+        },
+
+        {
+            x: p.x + p.w + gap,
+
+            y: p.y,
+
+            w: width - p.x -
+                p.w - gap * 2,
+
+            h: p.h
+        }
+    ].filter(
+        z => z.w > 45 && z.h > 16
+    );
+}
+
+function spawnCameraHint(p) {
+    if (camHints.length >= 2) return;
+
+    let zones =
+        getCameraHintZones(p);
+
+    if (!zones.length) return;
+
+    let words = camHintWords.filter(
+        word => word !== camLastHint
+    );
+
+    let content = random(words);
+
+    let zone = random(zones);
+
+    let size = min(
+        random(18, 30),
+        zone.h * 0.65
+    );
+
+    push();
+
+    textFont(bodyFont);
+    textSize(size);
+
+    while (
+        textWidth(content) >
+        zone.w * 0.88 &&
+        size > 9
+    ) {
+        size--;
+
+        textSize(size);
+    }
+
+    let tw = textWidth(content);
+
+    pop();
+
+    if (tw > zone.w * 0.88) return;
+
+    camLastHint = content;
+
+    camHints.push({
+        content,
+
+        x: random(
+            zone.x + tw / 2,
+
+            zone.x + zone.w - tw / 2
+        ),
+
+        y: random(
+            zone.y + size / 2,
+
+            max(
+                zone.y + size / 2,
+
+                zone.y + zone.h - size / 2
+            )
+        ),
+
+        size,
+
+        born: millis(),
+
+        duration: random(
+            3200,
+            4800
+        ),
+
+        driftX: random(-10, 10),
+
+        driftY: random(-7, -2)
+    });
+}
+
+function updateCameraHints(p) {
+    if (camPhase !== "playing") return;
+
+    let now = millis();
+
+    camHints = camHints.filter(
+        hint =>
+            now - hint.born <
+            hint.duration
+    );
+
+    if (now >= camNextHintTime) {
+        spawnCameraHint(p);
+
+        camNextHintTime =
+            now + random(
+                2200,
+                3500
+            );
+    }
+}
+
+function drawCameraHints(p) {
+    if (camPhase !== "playing") return;
+
+    let ctx = drawingContext;
+
+    push();
+
+    ctx.save();
+
+    ctx.beginPath();
+
+    ctx.rect(
+        0,
+        0,
+        width,
+        height
+    );
+
+    ctx.rect(
+        p.x - 3,
+        p.y - 3,
+        p.w + 6,
+        p.h + 6
+    );
+
+    ctx.clip("evenodd");
+
+    textFont(bodyFont);
+
+    textAlign(CENTER, CENTER);
+
+    noStroke();
+
+    for (let hint of camHints) {
+        let progress = constrain(
+            (millis() - hint.born) /
+            hint.duration,
+
+            0,
+            1
+        );
+
+        let alpha =
+            sin(progress * PI) *
+            camHintOpacity;
+
+        textSize(hint.size);
+
+        fill(
+            225,
+            alpha
+        );
+
+        drawingContext.shadowColor =
+            "rgba(230,230,230,0.2)";
+
+        drawingContext.shadowBlur = 4;
+
+        text(
+            hint.content,
+
+            hint.x +
+            hint.driftX * progress,
+
+            hint.y +
+            hint.driftY * progress
+        );
+    }
+
+    ctx.restore();
 
     pop();
 }
@@ -1400,224 +1754,311 @@ function startCameraDeath() {
 
     camPhase = "blackout";
 
-    camDeathTime = millis();
+    camEndingTime = millis();
 
-    camDanger = 100;
-    camApproach = 1;
+    camTarget = null;
+    camHints = [];
+    camParticles = [];
 
     stopCameraTracking();
 
-    stopCameraHeartbeat();
+    if (camSynth) {
+        camSynth.releaseAll();
+    }
 
-    if (typeof stopStoryAudio === "function") {
-        stopStoryAudio();
+    if (camHarmony) {
+        camHarmony.releaseAll();
     }
 
     if (
-        camDeathSound &&
-        camDeathSound.loaded
+        typeof stopStoryAudio === "function"
     ) {
-        try {
-            camDeathSound.stop();
-            camDeathSound.start();
-        } catch (error) {
-            console.error(error);
-        }
+        stopStoryAudio();
+    }
+
+    if (camDeathSound?.loaded) {
+        camDeathSound.start();
     }
 }
 
-function drawCameraDeath() {
-    background(0);
+function startCameraSuccess() {
+    if (camPhase !== "playing") return;
 
+    camPhase = "success";
+
+    camEndingTime = millis();
+
+    camTarget = null;
+    camHints = [];
+
+    stopCameraTracking();
+
+    if (camHarmony) {
+        camHarmony.triggerAttackRelease(
+            ["C3", "G3", "C4", "E4"],
+            2.5,
+            Tone.now() + 0.1,
+            0.6
+        );
+    }
+}
+
+function drawCameraSuccessFade() {
+    let progress = constrain(
+        (millis() - camEndingTime) / 3500,
+        0,
+        1
+    );
+
+    push();
+
+    rectMode(CORNER);
+
+    noStroke();
+
+    fill(
+        235,
+        pow(progress, 2) * 255
+    );
+
+    rect(
+        0,
+        0,
+        width,
+        height
+    );
+
+    pop();
+}
+
+function drawCameraEnding() {
     if (camPhase === "blackout") {
+        background(0);
         return;
     }
 
+    let success =
+        camPhase === "escaped";
+
+    background(
+        success ? 230 : 0
+    );
+
     let elapsed =
-        millis() -
-        camDeathTime -
-        camBlackoutDuration;
+        millis() - camEndingTime;
 
     let alpha = constrain(
-        elapsed / 1500 * 255,
+        map(
+            elapsed,
+            success ? 0 : 1200,
+            success ? 1500 : 3000,
+            0,
+            255
+        ),
         0,
         255
     );
 
     push();
 
+    textFont("Boredom");
+
+    textStyle(NORMAL);
+
     textAlign(CENTER, CENTER);
 
     noStroke();
 
-    textFont("Boredom");
+    fill(
+        success ? 35 : 225,
+        alpha
+    );
 
     textSize(
-        min(
-            width * 0.14,
-            height * 0.20,
-            150
-        )
+        success
+            ? min(width * 0.065, 90)
+            : min(width * 0.13, 150)
     );
-
-    fill(215, alpha);
 
     text(
-        "YOU DIED",
+        success
+            ? "THE NIGHTMARE FADES"
+            : "YOU DIED",
+
         width / 2,
-        height * 0.43
+
+        height * 0.42
     );
 
-    textFont("Corose");
+    if (success) {
+        textFont(bodyFont);
 
-    textSize(
-        min(width * 0.035, 26)
-    );
-
-    fill(145, alpha);
-
-    text(
-        "You couldn't keep it away.",
-        width / 2,
-        height * 0.57
-    );
-
-    if (elapsed >= 1500) {
-        let restart =
-            getCameraRestartButton();
-
-        let menu =
-            getCameraMenuButton();
-
-        drawButton(
-            "TRY AGAIN",
-            restart.x,
-            restart.y,
-            restart.w,
-            restart.h
+        textSize(
+            min(
+                width * 0.025,
+                28
+            )
         );
 
-        drawButton(
-            "MAIN MENU",
-            menu.x,
-            menu.y,
-            menu.w,
-            menu.h
+        text(
+            "YOU ARE FREE",
+
+            width / 2,
+
+            height * 0.53
         );
     }
 
     pop();
-}
 
-function getCameraRestartButton() {
-    return {
-        x: width / 2,
-        y: height * 0.70,
-        w: min(width * 0.7, 300),
-        h: min(55, height * 0.09)
-    };
+    if (
+        elapsed >=
+        (success ? 1500 : 3000)
+    ) {
+        drawCameraMenuButton(success);
+    }
 }
 
 function getCameraMenuButton() {
     return {
         x: width / 2,
-        y: height * 0.80,
-        w: min(width * 0.7, 300),
-        h: min(55, height * 0.09)
+
+        y: height * 0.70,
+
+        w: min(
+            width * 0.5,
+            380
+        ),
+
+        h: 60
     };
 }
 
-function cameraLandscapeMousePressed() {
-    if (camPhase === "blackout") {
-        return;
+function drawCameraMenuButton(success) {
+    let b =
+        getCameraMenuButton();
+
+    let hover = insideButton(
+        b.x,
+        b.y,
+        b.w,
+        b.h
+    );
+
+    push();
+
+    textFont(bodyFont);
+
+    textStyle(NORMAL);
+
+    textAlign(CENTER, CENTER);
+
+    noStroke();
+
+    textSize(
+        min(
+            width * 0.03,
+            28
+        )
+    );
+
+    if (success) {
+        fill(
+            hover ? 0 : 75
+        );
+
+    } else {
+        fill(
+            hover ? 255 : 160
+        );
     }
 
-    if (camPhase === "dead") {
+    if (hover) cursor(HAND);
+
+    text(
+        "BACK TO MENU",
+
+        b.x,
+
+        b.y
+    );
+
+    pop();
+}
+
+function returnCameraToMenu() {
+    closePhoneApp();
+
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
+        stopStoryAudio();
+    }
+
+    gameState = "menu";
+
+    if (
+        typeof startMenuMusic === "function"
+    ) {
+        startMenuMusic();
+    }
+}
+
+function cameraBranchMousePressed(p) {
+    if (
+        camPhase === "dead" ||
+        camPhase === "escaped"
+    ) {
         let elapsed =
-            millis() -
-            camDeathTime -
-            camBlackoutDuration;
+            millis() - camEndingTime;
 
-        if (elapsed < 1500) return;
+        let ready =
+            camPhase === "escaped"
+                ? 1500
+                : 3000;
 
-        let restart =
-            getCameraRestartButton();
+        if (elapsed < ready) return;
 
-        let menu =
+        let b =
             getCameraMenuButton();
 
         if (
             insideButton(
-                restart.x,
-                restart.y,
-                restart.w,
-                restart.h
+                b.x,
+                b.y,
+                b.w,
+                b.h
             )
         ) {
             playButtonSound();
 
-            closePhoneApp();
-
-            startStory();
-
-            saveGame("story");
-
-            return;
-        }
-
-        if (
-            insideButton(
-                menu.x,
-                menu.y,
-                menu.w,
-                menu.h
-            )
-        ) {
-            playButtonSound();
-
-            closePhoneApp();
-
-            gameState = "menu";
-
-            return;
+            returnCameraToMenu();
         }
 
         return;
     }
-
-    let p = getLandscapePhoneLayout();
-
-    if (!p) return;
-
-    let b = getCameraHomeButton(p);
 
     if (
-        insideButton(
-            b.x,
-            b.y,
-            b.w,
-            b.h
-        )
+        camPhase === "error" &&
+        !camStarting &&
+        p
     ) {
-        playButtonSound();
-
-        closePhoneApp();
-
-        return;
-    }
-
-    if (camPhase === "error") {
-        let retry =
-            getCameraRetryButton(p);
+        let v =
+            getCameraView(p);
 
         if (
             insideButton(
-                retry.x,
-                retry.y,
-                retry.w,
-                retry.h
+                v.x + v.w / 2,
+
+                v.y + v.h * 0.22,
+
+                v.w * 0.8,
+
+                v.h * 0.12
             )
         ) {
+            camPhase = "loading";
+
             enableCameraTracking();
         }
     }
@@ -1626,10 +2067,7 @@ function cameraLandscapeMousePressed() {
 function stopCameraTracking() {
     camSession++;
 
-    if (
-        camModel &&
-        camRunning
-    ) {
+    if (camModel && camRunning) {
         try {
             camModel.detectStop();
 
@@ -1661,8 +2099,7 @@ function stopCameraTracking() {
     camVideo = null;
     camStream = null;
 
-    camPoints = [];
-    camArmed = false;
+    camFinger = null;
 
     camRunning = false;
     camStarting = false;
@@ -1673,20 +2110,36 @@ function stopCameraBranch() {
 
     stopCameraTracking();
 
-    stopCameraHeartbeat();
+    camTarget = null;
+
+    camHints = [];
+    camParticles = [];
+
+    if (camSynth) {
+        camSynth.releaseAll();
+    }
+
+    if (camHarmony) {
+        camHarmony.releaseAll();
+    }
 
     if (
-        camDeathSound &&
-        camDeathSound.loaded
+        camDeathSound?.loaded &&
+        camDeathSound.state === "started"
     ) {
-        camDeathSound.stop();
+        try {
+            camDeathSound.stop();
+
+        } catch (error) {
+            console.error(error);
+        }
     }
 }
 
 window.addEventListener(
     "keydown",
 
-    async event => {
+    event => {
         if (
             !camActive ||
             gameState !== "phone" ||
@@ -1697,71 +2150,43 @@ window.addEventListener(
         }
 
         if (
-            event.code === "Space" &&
+            event.code === "KeyM" &&
             (
-                camPhase === "playing" ||
                 camPhase === "loading" ||
-                camPhase === "error"
+                camPhase === "error" ||
+                camPhase === "playing"
             )
         ) {
-            event.preventDefault();
+            stopCameraTracking();
 
-            let session = camSession;
+            camMouseMode = true;
 
-            try {
-                await setupCameraAudio();
+            setupCameraAudio()
+                .catch(console.error);
 
-                if (
-                    !camActive ||
-                    gameState !== "phone" ||
-                    phonePage !== "camera" ||
-                    session !== camSession
-                ) {
-                    return;
-                }
-
-                if (
-                    camPhase === "loading" ||
-                    camPhase === "error"
-                ) {
-                    stopCameraTracking();
-                    startCameraGame();
-                }
-
-                triggerCameraBeat();
-
-            } catch (error) {
-                console.error(error);
+            if (camPhase !== "playing") {
+                startCameraGame();
             }
         }
 
         if (event.code === "Escape") {
-            if (
-                camPhase === "blackout" ||
-                camPhase === "dead"
-            ) {
-                stopCameraBranch();
-
-                gameState = "menu";
-
-            } else {
-                closePhoneApp();
-            }
+            returnCameraToMenu();
         }
     }
 );
 
 window.addEventListener(
     "pagehide",
+
     stopCameraBranch
 );
 
 phoneBranchHandlers.camera = {
     start: startCameraBranch,
 
-    draw: drawCameraLandscape,
+    draw: drawCameraScreen,
 
-    click: cameraLandscapeMousePressed,
+    click: cameraBranchMousePressed,
 
     stop: stopCameraBranch
 };
