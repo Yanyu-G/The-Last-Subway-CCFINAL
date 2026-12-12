@@ -16,14 +16,14 @@ let msgDragMoved = false;
 let msgDragStartY = 0;
 let msgDragStartScroll = 0;
 
-let msgRetryTime = 0;
-let msgRetryMessage = null;
-
 let msgUnread = new Set(["mom"]);
 
 let msgImageFolder = "./assets/image_messages/";
 let msgImageCache = {};
 let msgUserReplies = {};
+
+let msgSendDelay = 1100;
+let msgMaxLength = 500;
 
 let msgColors = {
     background: 17,
@@ -35,7 +35,13 @@ let msgColors = {
     error: [211, 100, 100]
 };
 
-function makeMessage(date, time, sender, content, photo = null) {
+function makeMessage(
+    date,
+    time,
+    sender,
+    content,
+    photo = null
+) {
     return {
         date,
         time,
@@ -51,117 +57,264 @@ let msgContacts = [
         id: "mom",
         name: "Mom",
         initials: "M",
+
         messages: [
-            makeMessage("12/05", "2:14 PM", "Mom", "", {
-                file: "mom_dog.jpg",
-                description: "A little brown dog in a yellow sweater, nose almost touching the camera."
-            }),
+            makeMessage(
+                "12/05",
+                "2:14 PM",
+                "Mom",
+                "",
+                {
+                    file: "mom_dog.jpg",
+                    description: "A little brown dog in a yellow sweater, nose almost touching the camera."
+                }
+            ),
 
-            makeMessage("12/05", "2:15 PM", "Mom",
-                "This is the best one I got. He kept sniffing my phone."),
+            makeMessage(
+                "12/05",
+                "2:15 PM",
+                "Mom",
+                "This is the best one I got. He kept sniffing my phone."
+            ),
 
-            makeMessage("12/05", "3:06 PM", "You",
-                "All nose 😂 Whose dog is that?"),
+            makeMessage(
+                "12/05",
+                "3:06 PM",
+                "You",
+                "All nose 😂 Whose dog is that?"
+            ),
 
-            makeMessage("12/05", "3:18 PM", "Mom",
-                "He belongs to the lady down the hall. Her daughter brought him in to visit."),
+            makeMessage(
+                "12/05",
+                "3:18 PM",
+                "Mom",
+                "He belongs to the lady down the hall. Her daughter brought him in to visit."
+            ),
 
-            makeMessage("12/05", "3:19 PM", "Mom",
-                "Took her twenty minutes to get that sweater on him, apparently."),
+            makeMessage(
+                "12/05",
+                "3:19 PM",
+                "Mom",
+                "Took her twenty minutes to get that sweater on him, apparently."
+            ),
 
-            makeMessage("12/05", "4:42 PM", "You",
-                "He’s dressed warmer than I am. Just went out for coffee in a hoodie. When did it get this cold??"),
+            makeMessage(
+                "12/05",
+                "4:42 PM",
+                "You",
+                "He’s dressed warmer than I am. Just went out for coffee in a hoodie. When did it get this cold??"
+            ),
 
-            makeMessage("12/05", "5:10 PM", "Mom",
-                "Is it that cold already? I haven’t had a chance to get outside lately. It does look pretty gray out my window."),
+            makeMessage(
+                "12/05",
+                "5:10 PM",
+                "Mom",
+                "Is it that cold already? I haven’t had a chance to get outside lately. It does look pretty gray out my window."
+            ),
 
-            makeMessage("12/05", "5:11 PM", "Mom",
-                "Wear that thick jacket tomorrow, okay?"),
+            makeMessage(
+                "12/05",
+                "5:11 PM",
+                "Mom",
+                "Wear that thick jacket tomorrow, okay?"
+            ),
 
-            makeMessage("12/06", "9:32 AM", "You", "Happy now?", {
-                file: "thick_jacket.jpg",
-                description: "Elevator mirror photo, wearing the thick jacket."
-            }),
+            makeMessage(
+                "12/06",
+                "9:32 AM",
+                "You",
+                "Happy now?",
+                {
+                    file: "thick_jacket.jpg",
+                    description: "Elevator mirror photo, wearing the thick jacket."
+                }
+            ),
 
-            makeMessage("12/06", "10:07 AM", "Mom",
-                "Reacted ❤️ to your photo."),
+            makeMessage(
+                "12/06",
+                "10:07 AM",
+                "Mom",
+                "Reacted ❤️ to your photo."
+            ),
 
-            makeMessage("12/08", "12:16 PM", "You", "", {
-                file: "chicken_alfredo.jpg",
-                description: "Leftover chicken Alfredo in a lunch container."
-            }),
+            makeMessage(
+                "12/08",
+                "12:16 PM",
+                "You",
+                "",
+                {
+                    file: "chicken_alfredo.jpg",
+                    description: "Leftover chicken Alfredo in a lunch container."
+                }
+            ),
 
-            makeMessage("12/08", "12:43 PM", "Mom",
-                "Is that the pasta you made last night?"),
+            makeMessage(
+                "12/08",
+                "12:43 PM",
+                "Mom",
+                "Is that the pasta you made last night?"
+            ),
 
-            makeMessage("12/08", "12:46 PM", "You",
-                "Yeah. Tipped the container over and the whole thing came out in one piece lol"),
+            makeMessage(
+                "12/08",
+                "12:46 PM",
+                "You",
+                "Yeah. Tipped the container over and the whole thing came out in one piece lol"
+            ),
 
-            makeMessage("12/08", "12:48 PM", "Mom",
-                "Add a splash of milk before you heat it up."),
+            makeMessage(
+                "12/08",
+                "12:48 PM",
+                "Mom",
+                "Add a splash of milk before you heat it up."
+            ),
 
-            makeMessage("12/08", "1:27 PM", "You",
-                "Found some by the coffee machine. That actually worked."),
+            makeMessage(
+                "12/08",
+                "1:27 PM",
+                "You",
+                "Found some by the coffee machine. That actually worked."
+            ),
 
-            makeMessage("12/11", "4:20 PM", "Mom",
-                "How’d it go with that thing you stayed up working on?"),
+            makeMessage(
+                "12/11",
+                "4:20 PM",
+                "Mom",
+                "How’d it go with that thing you stayed up working on?"
+            ),
 
-            makeMessage("12/11", "6:35 PM", "You",
-                "My boss wants me to change the first page again."),
+            makeMessage(
+                "12/11",
+                "6:35 PM",
+                "You",
+                "My boss wants me to change the first page again."
+            ),
 
-            makeMessage("12/11", "6:51 PM", "Mom",
-                "The one with the big blue letters?"),
+            makeMessage(
+                "12/11",
+                "6:51 PM",
+                "Mom",
+                "The one with the big blue letters?"
+            ),
 
-            makeMessage("12/11", "7:08 PM", "You",
-                "Yeah lol. How do you remember that?"),
+            makeMessage(
+                "12/11",
+                "7:08 PM",
+                "You",
+                "Yeah lol. How do you remember that?"
+            ),
 
-            makeMessage("12/11", "7:12 PM", "Mom",
-                "You sent me three versions. I liked the second one."),
+            makeMessage(
+                "12/11",
+                "7:12 PM",
+                "Mom",
+                "You sent me three versions. I liked the second one."
+            ),
 
-            makeMessage("12/12", "10:34 AM", "You",
-                "You’ll never guess which one he wants back."),
+            makeMessage(
+                "12/12",
+                "10:34 AM",
+                "You",
+                "You’ll never guess which one he wants back."
+            ),
 
-            makeMessage("12/12", "11:02 AM", "Mom",
-                "Should’ve asked me first 😂"),
+            makeMessage(
+                "12/12",
+                "11:02 AM",
+                "Mom",
+                "Should’ve asked me first 😂"
+            ),
 
-            makeMessage("12/16", "3:12 PM", "Mom",
-                "Next time you visit, can you bring the long charging cable?"),
+            makeMessage(
+                "12/16",
+                "3:12 PM",
+                "Mom",
+                "Next time you visit, can you bring the long charging cable?"
+            ),
 
-            makeMessage("12/16", "5:44 PM", "You",
-                "The white one by your bed?"),
+            makeMessage(
+                "12/16",
+                "5:44 PM",
+                "You",
+                "The white one by your bed?"
+            ),
 
-            makeMessage("12/16", "6:03 PM", "Mom",
-                "That’s the one. The nurse plugged my phone in for me, but the cord barely reaches."),
+            makeMessage(
+                "12/16",
+                "6:03 PM",
+                "Mom",
+                "That’s the one. The nurse plugged my phone in for me, but the cord barely reaches."
+            ),
 
-            makeMessage("12/16", "8:26 PM", "You",
-                "Found it. It’s in my bag."),
+            makeMessage(
+                "12/16",
+                "8:26 PM",
+                "You",
+                "Found it. It’s in my bag."
+            ),
 
-            makeMessage("12/17", "8:12 AM", "Mom",
-                "Morning ☀️"),
+            makeMessage(
+                "12/17",
+                "8:12 AM",
+                "Mom",
+                "Morning ☀️"
+            ),
 
-            makeMessage("12/17", "9:01 AM", "You",
-                "Morning! Almost slept through my alarm. Made it to work with a minute to spare."),
+            makeMessage(
+                "12/17",
+                "9:01 AM",
+                "You",
+                "Morning! Almost slept through my alarm. Made it to work with a minute to spare."
+            ),
 
-            makeMessage("12/17", "9:24 AM", "Mom",
-                "Bet that woke you up 😂"),
+            makeMessage(
+                "12/17",
+                "9:24 AM",
+                "Mom",
+                "Bet that woke you up 😂"
+            ),
 
-            makeMessage("12/17", "10:17 AM", "You",
-                "Didn’t even need coffee today lol"),
+            makeMessage(
+                "12/17",
+                "10:17 AM",
+                "You",
+                "Didn’t even need coffee today lol"
+            ),
 
-            makeMessage("12/17", "8:32 PM", "Mom",
-                "Did you get anything to eat?"),
+            makeMessage(
+                "12/17",
+                "8:32 PM",
+                "Mom",
+                "Did you get anything to eat?"
+            ),
 
-            makeMessage("12/17", "9:16 PM", "You",
-                "Dumplings with Maya. She ordered way too many."),
+            makeMessage(
+                "12/17",
+                "9:16 PM",
+                "You",
+                "Dumplings with Maya. She ordered way too many."
+            ),
 
-            makeMessage("12/17", "9:40 PM", "Mom",
-                "What kind?"),
+            makeMessage(
+                "12/17",
+                "9:40 PM",
+                "Mom",
+                "What kind?"
+            ),
 
-            makeMessage("12/17", "10:08 PM", "You",
-                "Pork and cabbage. I’ve got six left for lunch tomorrow."),
+            makeMessage(
+                "12/17",
+                "10:08 PM",
+                "You",
+                "Pork and cabbage. I’ve got six left for lunch tomorrow."
+            ),
 
-            makeMessage("12/17", "10:41 PM", "Mom",
-                "Did you get on the train yet?")
+            makeMessage(
+                "12/17",
+                "10:41 PM",
+                "Mom",
+                "Did you get on the subway yet?"
+            )
         ]
     },
 
@@ -169,18 +322,35 @@ let msgContacts = [
         id: "dad",
         name: "Dad",
         initials: "D",
+
         messages: [
-            makeMessage("12/09", "7:42 PM", "Dad",
-                "You there?"),
+            makeMessage(
+                "12/09",
+                "7:42 PM",
+                "Dad",
+                "You there?"
+            ),
 
-            makeMessage("12/09", "9:16 PM", "You",
-                "What is it?"),
+            makeMessage(
+                "12/09",
+                "9:16 PM",
+                "You",
+                "What is it?"
+            ),
 
-            makeMessage("12/09", "9:24 PM", "Dad",
-                "How’s your mom doing? Any word from the doctor?"),
+            makeMessage(
+                "12/09",
+                "9:24 PM",
+                "Dad",
+                "How’s your mom doing? Any word from the doctor?"
+            ),
 
-            makeMessage("12/10", "11:52 AM", "Dad",
-                "Hello?")
+            makeMessage(
+                "12/10",
+                "11:52 AM",
+                "Dad",
+                "Hello?"
+            )
         ]
     },
 
@@ -188,27 +358,56 @@ let msgContacts = [
         id: "work",
         name: "Work Group",
         initials: "WG",
+
         messages: [
-            makeMessage("12/10", "3:46 PM", "Manager",
-                "The client saw the old cover in today’s meeting. Please double-check which file is in the shared folder before you sign off."),
+            makeMessage(
+                "12/10",
+                "3:46 PM",
+                "Manager",
+                "The client saw the old cover in today’s meeting. Please double-check which file is in the shared folder before you sign off."
+            ),
 
-            makeMessage("12/10", "4:19 PM", "You",
-                "I updated the deck this morning. I’ll check the PDF too."),
+            makeMessage(
+                "12/10",
+                "4:19 PM",
+                "You",
+                "I updated the deck this morning. I’ll check the PDF too."
+            ),
 
-            makeMessage("12/11", "5:36 PM", "Manager",
-                "Three more comments on the first page. Can you get those in tonight?"),
+            makeMessage(
+                "12/11",
+                "5:36 PM",
+                "Manager",
+                "Three more comments on the first page. Can you get those in tonight?"
+            ),
 
-            makeMessage("12/11", "5:42 PM", "You",
-                "I need to leave at six. Visiting hours end at seven. Can I send it after that?"),
+            makeMessage(
+                "12/11",
+                "5:42 PM",
+                "You",
+                "I need to leave at six. Visiting hours end at seven. Can I send it after that?"
+            ),
 
-            makeMessage("12/11", "5:50 PM", "Manager",
-                "I need to send it before the client logs off. Please do the cover first."),
+            makeMessage(
+                "12/11",
+                "5:50 PM",
+                "Manager",
+                "I need to send it before the client logs off. Please do the cover first."
+            ),
 
-            makeMessage("12/11", "6:28 PM", "You",
-                "Updated PDF is in the folder now."),
+            makeMessage(
+                "12/11",
+                "6:28 PM",
+                "You",
+                "Updated PDF is in the folder now."
+            ),
 
-            makeMessage("12/12", "9:41 AM", "Manager",
-                "Let’s go back to the second cover. The one with the blue type.")
+            makeMessage(
+                "12/12",
+                "9:41 AM",
+                "Manager",
+                "Let’s go back to the second cover. The one with the blue type."
+            )
         ]
     },
 
@@ -216,84 +415,189 @@ let msgContacts = [
         id: "maya",
         name: "Maya",
         initials: "M",
+
         messages: [
-            makeMessage("12/07", "8:34 PM", "Maya",
-                "I was clearing out my old phone and found that video of your mom singing. Want me to send it?"),
+            makeMessage(
+                "12/07",
+                "8:34 PM",
+                "Maya",
+                "I was clearing out my old phone and found that video of your mom singing. Want me to send it?"
+            ),
 
-            makeMessage("12/07", "10:08 PM", "You",
-                "Still have it. You can hear me feeding her the wrong line lol"),
+            makeMessage(
+                "12/07",
+                "10:08 PM",
+                "You",
+                "Still have it. You can hear me feeding her the wrong line lol"
+            ),
 
-            makeMessage("12/08", "8:17 AM", "Maya",
-                "Oh THAT’S why she starts laughing"),
+            makeMessage(
+                "12/08",
+                "8:17 AM",
+                "Maya",
+                "Oh THAT’S why she starts laughing"
+            ),
 
-            makeMessage("12/08", "12:03 PM", "You",
-                "Yeah. That’s my favorite part."),
+            makeMessage(
+                "12/08",
+                "12:03 PM",
+                "You",
+                "Yeah. That’s my favorite part."
+            ),
 
-            makeMessage("12/12", "10:38 AM", "You",
-                "Remember that cover I spent all week changing? He just asked for version two."),
+            makeMessage(
+                "12/12",
+                "10:38 AM",
+                "You",
+                "Remember that cover I spent all week changing? He just asked for version two."
+            ),
 
-            makeMessage("12/12", "10:55 AM", "Maya",
-                "The one he spent an entire meeting telling you to change?"),
+            makeMessage(
+                "12/12",
+                "10:55 AM",
+                "Maya",
+                "The one he spent an entire meeting telling you to change?"
+            ),
 
-            makeMessage("12/12", "10:56 AM", "You",
-                "That exact file. I just changed the name and sent it back."),
+            makeMessage(
+                "12/12",
+                "10:56 AM",
+                "You",
+                "That exact file. I just changed the name and sent it back."
+            ),
 
-            makeMessage("12/12", "11:03 AM", "Maya",
-                "Please tell me he said it looks better now"),
+            makeMessage(
+                "12/12",
+                "11:03 AM",
+                "Maya",
+                "Please tell me he said it looks better now"
+            ),
 
-            makeMessage("12/12", "11:05 AM", "You",
-                "“Much cleaner.”"),
+            makeMessage(
+                "12/12",
+                "11:05 AM",
+                "You",
+                "“Much cleaner.”"
+            ),
 
-            makeMessage("12/12", "11:06 AM", "Maya",
-                "Oh for fuck’s sake. I’d have to put my phone down."),
+            makeMessage(
+                "12/12",
+                "11:06 AM",
+                "Maya",
+                "Oh for fuck’s sake. I’d have to put my phone down."
+            ),
 
-            makeMessage("12/12", "11:18 AM", "You",
-                "I gave him a thumbs up. Very professional of me."),
+            makeMessage(
+                "12/12",
+                "11:18 AM",
+                "You",
+                "I gave him a thumbs up. Very professional of me."
+            ),
 
-            makeMessage("12/14", "6:22 PM", "Maya",
-                "Are you around over Christmas? I kind of want to go up to Beacon for a night."),
+            makeMessage(
+                "12/14",
+                "6:22 PM",
+                "Maya",
+                "Are you around over Christmas? I kind of want to go up to Beacon for a night."
+            ),
 
-            makeMessage("12/14", "7:46 PM", "You",
-                "That place with the bathtub in the middle of the bedroom?"),
+            makeMessage(
+                "12/14",
+                "7:46 PM",
+                "You",
+                "That place with the bathtub in the middle of the bedroom?"
+            ),
 
-            makeMessage("12/14", "7:52 PM", "Maya",
-                "Yes and I still think that’s a selling point"),
+            makeMessage(
+                "12/14",
+                "7:52 PM",
+                "Maya",
+                "Yes and I still think that’s a selling point"
+            ),
 
-            makeMessage("12/14", "8:13 PM", "You",
-                "I’d go, but I already said I’d cover Christmas Day at the café."),
+            makeMessage(
+                "12/14",
+                "8:13 PM",
+                "You",
+                "I’d go, but I already said I’d cover Christmas Day at the café."
+            ),
 
-            makeMessage("12/14", "8:15 PM", "Maya",
-                "Even the opening shift? What time do you have to be there?"),
+            makeMessage(
+                "12/14",
+                "8:15 PM",
+                "Maya",
+                "Even the opening shift? What time do you have to be there?"
+            ),
 
-            makeMessage("12/14", "8:19 PM", "You",
-                "Six. She offered double pay for the whole shift, so I said yes before she could finish asking."),
+            makeMessage(
+                "12/14",
+                "8:19 PM",
+                "You",
+                "Six. She offered double pay for the whole shift, so I said yes before she could finish asking."
+            ),
 
-            makeMessage("12/14", "8:24 PM", "Maya",
-                "Okay, skipping the 6 am coffee. What time do you get off?"),
+            makeMessage(
+                "12/14",
+                "8:24 PM",
+                "Maya",
+                "Okay, skipping the 6 am coffee. What time do you get off?"
+            ),
 
-            makeMessage("12/14", "8:32 PM", "You",
-                "Two, unless somebody calls out."),
+            makeMessage(
+                "12/14",
+                "8:32 PM",
+                "You",
+                "Two, unless somebody calls out."
+            ),
 
-            makeMessage("12/14", "8:34 PM", "Maya",
-                "I can meet you at two. We could go look at the Christmas lights in Brooklyn."),
+            makeMessage(
+                "12/14",
+                "8:34 PM",
+                "Maya",
+                "I can meet you at two. We could go look at the Christmas lights in Brooklyn."
+            ),
 
-            makeMessage("12/14", "8:40 PM", "You",
-                "That I can do. Come by at 1:55 and I can still get you a free coffee."),
+            makeMessage(
+                "12/14",
+                "8:40 PM",
+                "You",
+                "That I can do. Come by at 1:55 and I can still get you a free coffee."
+            ),
 
-            makeMessage("12/14", "8:42 PM", "Maya",
-                "The big one please"),
+            makeMessage(
+                "12/14",
+                "8:42 PM",
+                "Maya",
+                "The big one please"
+            ),
 
-            makeMessage("12/17", "4:52 PM", "Maya",
-                "Dumplings later? I’ll be near your office around eight."),
+            makeMessage(
+                "12/17",
+                "4:52 PM",
+                "Maya",
+                "Dumplings later? I’ll be near your office around eight."
+            ),
 
-            makeMessage("12/17", "6:11 PM", "You",
-                "Please. I’m so tired of eating at my desk."),
+            makeMessage(
+                "12/17",
+                "6:11 PM",
+                "You",
+                "Please. I’m so tired of eating at my desk."
+            ),
 
-            makeMessage("12/17", "7:58 PM", "Maya",
-                "Got us a table. I may have overordered."),
+            makeMessage(
+                "12/17",
+                "7:58 PM",
+                "Maya",
+                "Got us a table. I may have overordered."
+            ),
 
-            makeMessage("12/17", "8:02 PM", "You",
-                "You always say “may have.” Be there in five.")
+            makeMessage(
+                "12/17",
+                "8:02 PM",
+                "You",
+                "You always say “may have.” Be there in five."
+            )
         ]
     },
 
@@ -301,24 +605,49 @@ let msgContacts = [
         id: "landlord",
         name: "Landlord",
         initials: "L",
+
         messages: [
-            makeMessage("12/06", "9:15 AM", "Landlord",
-                "Morning. Just checking in on this month’s rent."),
+            makeMessage(
+                "12/06",
+                "9:15 AM",
+                "Landlord",
+                "Morning. Just checking in on this month’s rent."
+            ),
 
-            makeMessage("12/06", "12:38 PM", "You",
-                "Could I send half today and the rest on Friday? That’s when I get paid."),
+            makeMessage(
+                "12/06",
+                "12:38 PM",
+                "You",
+                "Could I send half today and the rest on Friday? That’s when I get paid."
+            ),
 
-            makeMessage("12/06", "2:06 PM", "Landlord",
-                "Friday works. Send me a text when it’s through, please."),
+            makeMessage(
+                "12/06",
+                "2:06 PM",
+                "Landlord",
+                "Friday works. Send me a text when it’s through, please."
+            ),
 
-            makeMessage("12/06", "6:42 PM", "You",
-                "Just sent the first half. Thanks for giving me a few days."),
+            makeMessage(
+                "12/06",
+                "6:42 PM",
+                "You",
+                "Just sent the first half. Thanks for giving me a few days."
+            ),
 
-            makeMessage("12/11", "8:03 AM", "You",
-                "Sent the rest this morning."),
+            makeMessage(
+                "12/11",
+                "8:03 AM",
+                "You",
+                "Sent the rest this morning."
+            ),
 
-            makeMessage("12/11", "11:25 AM", "Landlord",
-                "Got it, thank you.")
+            makeMessage(
+                "12/11",
+                "11:25 AM",
+                "Landlord",
+                "Got it, thank you."
+            )
         ]
     },
 
@@ -326,21 +655,42 @@ let msgContacts = [
         id: "doctor",
         name: "Dr. Elena Park",
         initials: "EP",
+
         messages: [
-            makeMessage("12/14", "10:14 AM", "Dr. Park",
-                "Hi, how’s it going? Have you been taking your meds on time?"),
+            makeMessage(
+                "12/14",
+                "10:14 AM",
+                "Dr. Park",
+                "Hi, how’s it going? Have you been taking your meds on time?"
+            ),
 
-            makeMessage("12/14", "12:36 PM", "You",
-                "Mostly. I took them late yesterday."),
+            makeMessage(
+                "12/14",
+                "12:36 PM",
+                "You",
+                "Mostly. I took them late yesterday."
+            ),
 
-            makeMessage("12/14", "12:42 PM", "Dr. Park",
-                "How are you sleeping? Still waking up at night?"),
+            makeMessage(
+                "12/14",
+                "12:42 PM",
+                "Dr. Park",
+                "How are you sleeping? Still waking up at night?"
+            ),
 
-            makeMessage("12/14", "12:45 PM", "You",
-                "Yeah, sometimes. I woke up around three last night and couldn’t get back to sleep."),
+            makeMessage(
+                "12/14",
+                "12:45 PM",
+                "You",
+                "Yeah, sometimes. I woke up around three last night and couldn’t get back to sleep."
+            ),
 
-            makeMessage("12/14", "12:51 PM", "Dr. Park",
-                "Okay, let’s talk more when I see you. Your next appointment is Wed, Dec 23 at 4:30 PM.")
+            makeMessage(
+                "12/14",
+                "12:51 PM",
+                "Dr. Park",
+                "Okay, let’s talk more when I see you. Your next appointment is Wed, Dec 23 at 4:30 PM."
+            )
         ]
     },
 
@@ -348,9 +698,14 @@ let msgContacts = [
         id: "billing",
         name: "Patient Billing",
         initials: "PB",
+
         messages: [
-            makeMessage("12/13", "10:12 AM", "Patient Billing",
-                "You have a new billing statement. Amount due: $759.63. Sign in to your patient portal to view your statement or make a payment.")
+            makeMessage(
+                "12/13",
+                "10:12 AM",
+                "Patient Billing",
+                "You have a new billing statement. Amount due: $759.63. Sign in to your patient portal to view your statement or make a payment."
+            )
         ]
     },
 
@@ -358,9 +713,14 @@ let msgContacts = [
         id: "bank",
         name: "Bank Alerts",
         initials: "BA",
+
         messages: [
-            makeMessage("12/17", "2:17 PM", "Bank Alerts",
-                "Debit card purchase: $843.00. Available balance: $279.00.")
+            makeMessage(
+                "12/17",
+                "2:17 PM",
+                "Bank Alerts",
+                "Debit card purchase: $843.00. Available balance: $279.00."
+            )
         ]
     },
 
@@ -368,12 +728,21 @@ let msgContacts = [
         id: "carrier",
         name: "Mobile Carrier",
         initials: "MC",
-        messages: [
-            makeMessage("12/15", "11:30 AM", "Mobile Carrier",
-                "Your wireless bill of $43.00 is past due. Sign in to your account to make a payment."),
 
-            makeMessage("12/17", "10:26 PM", "Mobile Carrier",
-                "Outgoing text messages are suspended. Pay your outstanding balance of $43.00 to restore service.")
+        messages: [
+            makeMessage(
+                "12/15",
+                "11:30 AM",
+                "Mobile Carrier",
+                "Your wireless bill of $43.00 is past due. Sign in to your account to make a payment."
+            ),
+
+            makeMessage(
+                "12/17",
+                "10:26 PM",
+                "Mobile Carrier",
+                "Outgoing text messages are suspended. Pay your outstanding balance of $43.00 to restore service."
+            )
         ]
     }
 ];
@@ -388,6 +757,8 @@ function msgGetAllMessages(contact) {
 }
 
 function msgTimeValue(message) {
+    if (!message) return 0;
+
     let day = Number(
         message.date.split("/")[1]
     );
@@ -396,7 +767,11 @@ function msgTimeValue(message) {
         /(\d+):(\d+)\s*(AM|PM)/i
     );
 
-    if (!match) return day * 1440 + 1439;
+    if (!match) {
+        return day * 1440 +
+            1440 +
+            (message.sendTime || 0) / 10000000;
+    }
 
     let hour = Number(match[1]) % 12;
     let minute = Number(match[2]);
@@ -405,7 +780,9 @@ function msgTimeValue(message) {
         hour += 12;
     }
 
-    return day * 1440 + hour * 60 + minute;
+    return day * 1440 +
+        hour * 60 +
+        minute;
 }
 
 function msgGetSortedContacts() {
@@ -467,7 +844,9 @@ function msgLoadImages() {
 
             fetch(
                 msgImageFolder + file,
-                { method: "HEAD" }
+                {
+                    method: "HEAD"
+                }
             ).then(response => {
                 if (!response.ok) return;
 
@@ -503,14 +882,10 @@ function startMessagesBranch() {
     msgDraft = "";
     msgInputFocused = false;
 
-    msgRetryTime = 0;
-    msgRetryMessage = null;
-
     msgDragging = false;
     msgDragMoved = false;
 
     msgCreateInput();
-
     msgLoadImages();
 }
 
@@ -610,7 +985,6 @@ function msgDrawLabel(
 
     textFont("Arial");
     textStyle(NORMAL);
-
     textSize(size);
 
     textAlign(
@@ -638,7 +1012,7 @@ function msgTruncate(content, maxWidth, size) {
     textStyle(NORMAL);
     textSize(size);
 
-    let result = content;
+    let result = String(content);
 
     if (textWidth(result) > maxWidth) {
         while (
@@ -665,10 +1039,12 @@ function msgWrapText(content, maxWidth, size) {
 
     let lines = [];
 
-    let paragraphs = String(content).split("\n");
+    let paragraphs =
+        String(content).split("\n");
 
     for (let paragraph of paragraphs) {
-        let words = paragraph.split(/\s+/);
+        let words =
+            paragraph.split(/\s+/);
 
         let current = "";
 
@@ -679,7 +1055,9 @@ function msgWrapText(content, maxWidth, size) {
                 ? current + " " + word
                 : word;
 
-            if (textWidth(candidate) <= maxWidth) {
+            if (
+                textWidth(candidate) <= maxWidth
+            ) {
                 current = candidate;
 
             } else {
@@ -689,16 +1067,23 @@ function msgWrapText(content, maxWidth, size) {
 
                 current = "";
 
-                if (textWidth(word) <= maxWidth) {
+                if (
+                    textWidth(word) <= maxWidth
+                ) {
                     current = word;
 
                 } else {
-                    for (let character of Array.from(word)) {
+                    for (
+                        let character of Array.from(word)
+                    ) {
                         if (
                             current &&
-                            textWidth(current + character) > maxWidth
+                            textWidth(
+                                current + character
+                            ) > maxWidth
                         ) {
                             lines.push(current);
+
                             current = character;
 
                         } else {
@@ -714,7 +1099,9 @@ function msgWrapText(content, maxWidth, size) {
 
     pop();
 
-    return lines.length ? lines : [""];
+    return lines.length
+        ? lines
+        : [""];
 }
 
 function msgDrawAvatar(x, y, size, initials) {
@@ -724,15 +1111,23 @@ function msgDrawAvatar(x, y, size, initials) {
 
     let ctx = drawingContext;
 
-    let gradient = ctx.createLinearGradient(
-        x,
-        y - size / 2,
-        x,
-        y + size / 2
+    let gradient =
+        ctx.createLinearGradient(
+            x,
+            y - size / 2,
+            x,
+            y + size / 2
+        );
+
+    gradient.addColorStop(
+        0,
+        "#777777"
     );
 
-    gradient.addColorStop(0, "#777777");
-    gradient.addColorStop(1, "#393939");
+    gradient.addColorStop(
+        1,
+        "#393939"
+    );
 
     ctx.save();
 
@@ -774,13 +1169,18 @@ function msgDrawAvatar(x, y, size, initials) {
 }
 
 function drawMessagesScreen(p) {
-    if (!msgActive) return;
+    if (!msgActive) {
+        msgHideInput();
+
+        return;
+    }
 
     let v = msgGetLayout(p);
 
     push();
 
     rectMode(CORNER);
+
     noStroke();
 
     fill(msgColors.background);
@@ -797,6 +1197,8 @@ function drawMessagesScreen(p) {
     msgUpdateRetry();
 
     if (msgPage === "inbox") {
+        msgHideInput();
+
         msgDrawInbox(v);
 
     } else if (msgPage === "chat") {
@@ -864,6 +1266,7 @@ function msgDrawInbox(v) {
 
         let row = {
             x: viewport.x,
+
             y:
                 viewport.y +
                 i * rowH -
@@ -915,7 +1318,7 @@ function msgDrawInboxRow(
     noStroke();
 
     if (hover) {
-        fill(255, 12);
+        fill(255, 10);
 
         rect(
             row.x,
@@ -950,6 +1353,12 @@ function msgDrawInboxRow(
     let nameSize =
         v.w * 0.052;
 
+    let name = msgTruncate(
+        contact.name,
+        v.w * 0.48,
+        nameSize
+    );
+
     textFont("Arial");
     textStyle(BOLD);
 
@@ -962,31 +1371,26 @@ function msgDrawInboxRow(
 
     textSize(nameSize);
 
-    let name = msgTruncate(
-        contact.name,
-        v.w * 0.48,
-        nameSize
-    );
-
-    textStyle(BOLD);
-
     text(
         name,
         textX,
         cy - row.h * 0.21
     );
 
-    textStyle(NORMAL);
-
     let timeSize =
         v.w * 0.030;
 
     msgDrawLabel(
         msgGetContactTime(contact),
+
         v.x + v.w * 0.91,
+
         cy - row.h * 0.21,
+
         timeSize,
+
         140,
+
         RIGHT
     );
 
@@ -1027,15 +1431,20 @@ function msgDrawInboxRow(
         ) {
             lineText = msgTruncate(
                 lineText + "…",
+
                 v.w * 0.65,
+
                 previewSize
             );
         }
 
         text(
             lineText,
+
             textX,
-            cy + row.h * 0.04 +
+
+            cy +
+                row.h * 0.04 +
                 i * previewSize * 1.28
         );
     }
@@ -1091,9 +1500,12 @@ function msgOpenContact(contact) {
 
     msgDraft = "";
 
-    msgScroll = Number.MAX_SAFE_INTEGER;
+    msgScroll =
+        Number.MAX_SAFE_INTEGER;
 
     msgInputFocused = false;
+
+    msgCreateInput();
 
     if (msgInputElement) {
         msgInputElement.value = "";
@@ -1105,6 +1517,12 @@ function msgOpenContact(contact) {
 function msgReturnInbox() {
     msgBlurInput();
 
+    msgHideInput();
+
+    if (msgInputElement) {
+        msgInputElement.value = "";
+    }
+
     msgPage = "inbox";
 
     msgSelectedContact = null;
@@ -1113,14 +1531,31 @@ function msgReturnInbox() {
 
     msgScroll = msgInboxScroll;
 
+    msgDragging = false;
+
     playButtonSound();
+}
+
+function msgGetBackButton(v) {
+    return {
+        x: v.x + v.w * 0.025,
+
+        y: v.y + v.h * 0.085,
+
+        w: v.w * 0.21,
+
+        h: v.h * 0.115
+    };
 }
 
 function msgDrawChatHeader(v) {
     let header = {
         x: v.x,
+
         y: v.y + v.h * 0.065,
+
         w: v.w,
+
         h: v.h * 0.16
     };
 
@@ -1129,6 +1564,7 @@ function msgDrawChatHeader(v) {
     rectMode(CORNER);
 
     noStroke();
+
     fill(25);
 
     rect(
@@ -1138,11 +1574,15 @@ function msgDrawChatHeader(v) {
         header.h
     );
 
-    let back = msgGetBackButton(v);
+    let back =
+        msgGetBackButton(v);
 
-    let hover = msgHover(back);
+    let hover =
+        msgHover(back);
 
-    if (hover) cursor(HAND);
+    if (hover) {
+        cursor(HAND);
+    }
 
     let arrowX =
         back.x + v.w * 0.035;
@@ -1176,17 +1616,25 @@ function msgDrawChatHeader(v) {
 
     msgDrawAvatar(
         v.x + v.w / 2,
+
         v.y + v.h * 0.115,
+
         v.w * 0.145,
+
         msgSelectedContact.initials
     );
 
     msgDrawLabel(
         msgSelectedContact.name,
+
         v.x + v.w / 2,
+
         v.y + v.h * 0.19,
+
         v.w * 0.048,
+
         235,
+
         CENTER
     );
 
@@ -1201,15 +1649,6 @@ function msgDrawChatHeader(v) {
     );
 
     pop();
-}
-
-function msgGetBackButton(v) {
-    return {
-        x: v.x + v.w * 0.025,
-        y: v.y + v.h * 0.085,
-        w: v.w * 0.21,
-        h: v.h * 0.115
-    };
 }
 
 function msgBuildChatLayout(v) {
@@ -1252,12 +1691,15 @@ function msgBuildChatLayout(v) {
         ) {
             entries.push({
                 type: "date",
+
                 content:
                     "Dec " +
                     Number(
                         message.date.split("/")[1]
                     ),
+
                 y,
+
                 h: fontSize * 2.0
             });
 
@@ -1269,8 +1711,11 @@ function msgBuildChatLayout(v) {
 
         entries.push({
             type: "time",
+
             content: message.time,
+
             y,
+
             h: fontSize * 1.2
         });
 
@@ -1282,8 +1727,11 @@ function msgBuildChatLayout(v) {
         ) {
             entries.push({
                 type: "sender",
+
                 content: message.sender,
+
                 y,
+
                 h: fontSize * 1.2
             });
 
@@ -1293,6 +1741,7 @@ function msgBuildChatLayout(v) {
         if (message.photo) {
             entries.push({
                 type: "photo",
+
                 message,
 
                 x: outgoing
@@ -1302,6 +1751,7 @@ function msgBuildChatLayout(v) {
                 y,
 
                 w: photoW,
+
                 h: photoH,
 
                 outgoing
@@ -1311,13 +1761,14 @@ function msgBuildChatLayout(v) {
         }
 
         if (message.content) {
-            let lines = msgWrapText(
-                message.content,
+            let lines =
+                msgWrapText(
+                    message.content,
 
-                maxBubbleW - pad * 2,
+                    maxBubbleW - pad * 2,
 
-                fontSize
-            );
+                    fontSize
+                );
 
             push();
 
@@ -1338,7 +1789,9 @@ function msgBuildChatLayout(v) {
 
             let bubbleW = constrain(
                 widest + pad * 2,
+
                 v.w * 0.15,
+
                 maxBubbleW
             );
 
@@ -1350,7 +1803,9 @@ function msgBuildChatLayout(v) {
                 type: "bubble",
 
                 message,
+
                 lines,
+
                 outgoing,
 
                 x: outgoing
@@ -1360,10 +1815,13 @@ function msgBuildChatLayout(v) {
                 y,
 
                 w: bubbleW,
+
                 h: bubbleH,
 
                 fontSize,
+
                 lineH,
+
                 pad
             });
 
@@ -1373,6 +1831,7 @@ function msgBuildChatLayout(v) {
         if (message.failed) {
             entries.push({
                 type: "failed",
+
                 message,
 
                 x: v.w * 0.16,
@@ -1394,6 +1853,7 @@ function msgBuildChatLayout(v) {
 
     return {
         entries,
+
         contentH: y
     };
 }
@@ -1409,12 +1869,16 @@ function msgDrawChat(v) {
 
     msgScrollMax = max(
         0,
-        layout.contentH - viewport.h
+
+        layout.contentH -
+        viewport.h
     );
 
     msgScroll = constrain(
         msgScroll,
+
         0,
+
         msgScrollMax
     );
 
@@ -1438,30 +1902,45 @@ function msgDrawChat(v) {
         if (entry.type === "date") {
             msgDrawLabel(
                 entry.content,
+
                 v.x + v.w / 2,
+
                 drawY + entry.h / 2,
+
                 v.w * 0.043,
+
                 175,
+
                 CENTER
             );
 
         } else if (entry.type === "time") {
             msgDrawLabel(
                 entry.content,
+
                 v.x + v.w / 2,
+
                 drawY + entry.h / 2,
+
                 v.w * 0.030,
+
                 120,
+
                 CENTER
             );
 
         } else if (entry.type === "sender") {
             msgDrawLabel(
                 entry.content,
+
                 v.x + v.w * 0.065,
+
                 drawY + entry.h / 2,
+
                 v.w * 0.036,
+
                 150,
+
                 LEFT
             );
 
@@ -1578,7 +2057,8 @@ function msgDrawBubble(
 
             x + entry.pad,
 
-            y + entry.pad * 0.72 +
+            y +
+                entry.pad * 0.72 +
                 i * entry.lineH
         );
     }
@@ -1620,6 +2100,7 @@ function msgDrawPhoto(
 
         let factor = max(
             entry.w / img.width,
+
             entry.h / img.height
         );
 
@@ -1627,9 +2108,13 @@ function msgDrawPhoto(
 
         image(
             img,
+
             x + entry.w / 2,
+
             y + entry.h / 2,
+
             img.width * factor,
+
             img.height * factor
         );
 
@@ -1657,18 +2142,23 @@ function msgDrawPhoto(
 
         msgDrawImageIcon(
             cx,
+
             cy,
+
             entry.w * 0.15
         );
 
         let fontSize =
             v.w * 0.039;
 
-        let lines = msgWrapText(
-            photo.description,
-            entry.w * 0.83,
-            fontSize
-        );
+        let lines =
+            msgWrapText(
+                photo.description,
+
+                entry.w * 0.83,
+
+                fontSize
+            );
 
         let lineH =
             fontSize * 1.4;
@@ -1684,10 +2174,12 @@ function msgDrawPhoto(
         textSize(fontSize);
 
         noStroke();
+
         fill(185);
 
         let startY =
-            y + entry.h * 0.59 -
+            y +
+            entry.h * 0.59 -
             (lines.length - 1) *
             lineH / 2;
 
@@ -1698,8 +2190,11 @@ function msgDrawPhoto(
         ) {
             text(
                 lines[i],
+
                 cx,
-                startY + i * lineH
+
+                startY +
+                    i * lineH
             );
         }
     }
@@ -1707,10 +2202,17 @@ function msgDrawPhoto(
     pop();
 }
 
-function msgDrawImageIcon(x, y, size) {
+function msgDrawImageIcon(
+    x,
+    y,
+    size
+) {
     push();
 
-    translate(x, y);
+    translate(
+        x,
+        y
+    );
 
     rectMode(CENTER);
 
@@ -1729,7 +2231,9 @@ function msgDrawImageIcon(x, y, size) {
 
     circle(
         -size * 0.21,
+
         -size * 0.15,
+
         size * 0.15
     );
 
@@ -1737,26 +2241,31 @@ function msgDrawImageIcon(x, y, size) {
 
     vertex(
         -size * 0.45,
+
         size * 0.27
     );
 
     vertex(
         -size * 0.13,
+
         -size * 0.03
     );
 
     vertex(
         size * 0.04,
+
         size * 0.12
     );
 
     vertex(
         size * 0.24,
+
         -size * 0.10
     );
 
     vertex(
         size * 0.45,
+
         size * 0.27
     );
 
@@ -1773,8 +2282,11 @@ function msgDrawFailed(
 ) {
     let box = {
         x: v.x + entry.x,
+
         y,
+
         w: entry.w,
+
         h: entry.h
     };
 
@@ -1809,15 +2321,21 @@ function msgDrawFailed(
 
     } else {
         fill(
-            hover ? 240 : msgColors.error[0],
+            hover
+                ? 240
+                : msgColors.error[0],
+
             msgColors.error[1],
+
             msgColors.error[2]
         );
     }
 
     text(
         status,
+
         box.x + box.w,
+
         box.y + box.h / 2
     );
 
@@ -1843,12 +2361,16 @@ function msgDrawComposer(v) {
     rectMode(CORNER);
 
     noStroke();
+
     fill(20);
 
     rect(
         v.x,
+
         v.y + v.h * 0.785,
+
         v.w,
+
         v.h * 0.125
     );
 
@@ -1874,90 +2396,15 @@ function msgDrawComposer(v) {
         cursor(TEXT);
     }
 
-    let tx =
-        field.x + v.w * 0.04;
-
-    let ty =
-        field.y + field.h / 2;
-
-    let fontSize =
-        v.w * 0.044;
-
-    let maxTextW =
-        field.w - v.w * 0.08;
-
-    let visibleText =
-        msgDraft;
-
-    textFont("Arial");
-    textStyle(NORMAL);
-
-    textSize(fontSize);
-
-    while (
-        visibleText.length &&
-        textWidth(visibleText) >
-        maxTextW
-    ) {
-        visibleText =
-            visibleText.slice(1);
-    }
-
-    noStroke();
-
-    textAlign(
-        LEFT,
-        CENTER
-    );
-
-    if (!msgDraft) {
-        fill(115);
-
-        text(
-            "Text Message",
-            tx,
-            ty
-        );
-
-    } else {
-        fill(225);
-
-        text(
-            visibleText,
-            tx,
-            ty
-        );
-    }
-
-    if (
-        msgInputFocused &&
-        floor(millis() / 500) % 2 === 0
-    ) {
-        let caretX =
-            tx + textWidth(visibleText);
-
-        stroke(220);
-        strokeWeight(1);
-
-        line(
-            caretX,
-            ty - fontSize * 0.55,
-
-            caretX,
-            ty + fontSize * 0.55
-        );
-    }
-
     let enabled =
         msgDraft.trim().length > 0;
 
-    let hover =
-        dist(
-            mouseX,
-            mouseY,
-            button.x,
-            button.y
-        ) <= button.size / 2;
+    let hover = dist(
+        mouseX,
+        mouseY,
+        button.x,
+        button.y
+    ) <= button.size / 2;
 
     noStroke();
 
@@ -1974,11 +2421,16 @@ function msgDrawComposer(v) {
     );
 
     stroke(
-        enabled ? 245 : 115
+        enabled
+            ? 245
+            : 115
     );
 
     strokeWeight(
-        max(1, button.size * 0.07)
+        max(
+            1,
+            button.size * 0.07
+        )
     );
 
     let arrow =
@@ -1986,77 +2438,168 @@ function msgDrawComposer(v) {
 
     line(
         button.x,
+
         button.y + arrow,
+
         button.x,
+
         button.y - arrow
     );
 
     line(
         button.x,
+
         button.y - arrow,
 
         button.x - arrow,
+
         button.y
     );
 
     line(
         button.x,
+
         button.y - arrow,
 
         button.x + arrow,
+
         button.y
     );
 
-    if (enabled && hover) {
+    if (
+        enabled &&
+        hover
+    ) {
         cursor(HAND);
     }
 
     pop();
+
+    msgUpdateInputPosition(v);
 }
 
 function msgCreateInput() {
     if (msgInputElement) return;
 
     msgInputElement =
-        document.createElement("textarea");
+        document.createElement("input");
 
-    msgInputElement.maxLength = 500;
+    msgInputElement.type = "text";
 
-    msgInputElement.autocomplete = "off";
-    msgInputElement.spellcheck = false;
+    msgInputElement.id =
+        "subway-message-input";
+
+    msgInputElement.placeholder =
+        "Text Message";
+
+    msgInputElement.maxLength =
+        msgMaxLength;
+
+    msgInputElement.autocomplete =
+        "off";
+
+    msgInputElement.spellcheck =
+        false;
 
     msgInputElement.setAttribute(
         "aria-label",
         "Text Message"
     );
 
+    msgInputElement.setAttribute(
+        "autocapitalize",
+        "sentences"
+    );
+
     Object.assign(
         msgInputElement.style,
         {
             position: "fixed",
-            left: "-10000px",
-            top: "0",
-            width: "1px",
-            height: "1px",
-            opacity: "0",
-            pointerEvents: "none"
+            display: "none",
+            background: "transparent",
+            color: "#eeeeee",
+            caretColor: "#eeeeee",
+            border: "none",
+            borderRadius: "0",
+            outline: "none",
+            boxShadow: "none",
+            padding: "0",
+            margin: "0",
+            fontFamily: "Arial, sans-serif",
+            fontWeight: "normal",
+            boxSizing: "border-box",
+            zIndex: "99999",
+            pointerEvents: "auto",
+            userSelect: "text",
+            webkitUserSelect: "text",
+            cursor: "text",
+            opacity: "1"
         }
     );
 
     msgInputElement.addEventListener(
         "input",
-
         () => {
             msgDraft =
-                msgInputElement.value
-                    .replace(/\n/g, " ")
-                    .slice(0, 500);
+                msgInputElement.value;
         }
     );
 
     msgInputElement.addEventListener(
-        "keydown",
+        "focus",
+        () => {
+            msgInputFocused = true;
+        }
+    );
 
+    msgInputElement.addEventListener(
+        "blur",
+        () => {
+            msgInputFocused = false;
+        }
+    );
+
+    let stopInputEvent = event => {
+        event.stopPropagation();
+    };
+
+    msgInputElement.addEventListener(
+        "pointerdown",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "pointerup",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "mousedown",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "mouseup",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "click",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "touchstart",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "touchend",
+        stopInputEvent
+    );
+
+    msgInputElement.addEventListener(
+        "keydown",
         event => {
             event.stopPropagation();
 
@@ -2067,6 +2610,8 @@ function msgCreateInput() {
                 event.preventDefault();
 
                 msgSendMessage();
+
+                return;
             }
 
             if (event.key === "Escape") {
@@ -2078,19 +2623,13 @@ function msgCreateInput() {
     );
 
     msgInputElement.addEventListener(
-        "keyup",
-
-        event => {
-            event.stopPropagation();
-        }
+        "keypress",
+        stopInputEvent
     );
 
     msgInputElement.addEventListener(
-        "blur",
-
-        () => {
-            msgInputFocused = false;
-        }
+        "keyup",
+        stopInputEvent
     );
 
     document.body.appendChild(
@@ -2098,22 +2637,124 @@ function msgCreateInput() {
     );
 }
 
+function msgUpdateInputPosition(v) {
+    if (
+        !msgActive ||
+        gameState !== "phone" ||
+        phonePage !== "messages" ||
+        msgPage !== "chat"
+    ) {
+        msgHideInput();
+
+        return;
+    }
+
+    if (!msgInputElement) {
+        msgCreateInput();
+    }
+
+    let field =
+        msgGetComposer(v);
+
+    let canvas =
+        document.querySelector("canvas");
+
+    if (
+        !canvas ||
+        width <= 0 ||
+        height <= 0
+    ) {
+        return;
+    }
+
+    let bounds =
+        canvas.getBoundingClientRect();
+
+    let scaleX =
+        bounds.width / width;
+
+    let scaleY =
+        bounds.height / height;
+
+    let padding =
+        v.w * 0.04;
+
+    let inputX =
+        bounds.left +
+        (field.x + padding) *
+        scaleX;
+
+    let inputY =
+        bounds.top +
+        field.y * scaleY;
+
+    let inputW =
+        (field.w - padding * 2) *
+        scaleX;
+
+    let inputH =
+        field.h * scaleY;
+
+    let fontSize =
+        v.w * 0.044 *
+        scaleY;
+
+    Object.assign(
+        msgInputElement.style,
+        {
+            display: "block",
+
+            left:
+                inputX + "px",
+
+            top:
+                inputY + "px",
+
+            width:
+                inputW + "px",
+
+            height:
+                inputH + "px",
+
+            lineHeight:
+                inputH + "px",
+
+            fontSize:
+                fontSize + "px"
+        }
+    );
+}
+
 function msgFocusInput() {
+    if (
+        !msgActive ||
+        msgPage !== "chat"
+    ) {
+        return;
+    }
+
     msgCreateInput();
 
-    msgInputFocused = true;
+    if (
+        typeof getPhoneLayout === "function"
+    ) {
+        let p = getPhoneLayout();
 
-    msgInputElement.value =
-        msgDraft;
+        if (p) {
+            let v =
+                msgGetLayout(p);
+
+            msgUpdateInputPosition(v);
+        }
+    }
 
     msgInputElement.focus({
         preventScroll: true
     });
 
-    msgInputElement.setSelectionRange(
-        msgDraft.length,
-        msgDraft.length
-    );
+    msgInputFocused =
+        document.activeElement ===
+        msgInputElement;
 }
 
 function msgBlurInput() {
@@ -2124,9 +2765,20 @@ function msgBlurInput() {
     }
 }
 
+function msgHideInput() {
+    if (!msgInputElement) return;
+
+    msgBlurInput();
+
+    msgInputElement.style.display =
+        "none";
+}
+
 function msgSendMessage() {
     if (
         !msgActive ||
+        gameState !== "phone" ||
+        phonePage !== "messages" ||
         msgPage !== "chat" ||
         !msgSelectedContact
     ) {
@@ -2134,7 +2786,9 @@ function msgSendMessage() {
     }
 
     let content =
-        msgDraft.trim();
+        msgInputElement
+            ? msgInputElement.value.trim()
+            : msgDraft.trim();
 
     if (!content) return;
 
@@ -2147,7 +2801,9 @@ function msgSendMessage() {
 
     let message = {
         date: "12/17",
+
         time: "Now",
+
         sender: "You",
 
         content,
@@ -2155,6 +2811,7 @@ function msgSendMessage() {
         photo: null,
 
         failed: true,
+
         retrying: true,
 
         sendTime: millis()
@@ -2173,6 +2830,9 @@ function msgSendMessage() {
     msgScroll =
         Number.MAX_SAFE_INTEGER;
 
+    msgDragging = false;
+    msgDragMoved = false;
+
     msgBlurInput();
 
     playButtonSound();
@@ -2187,9 +2847,11 @@ function msgUpdateRetry() {
         for (let message of messages) {
             if (
                 message.retrying &&
-                millis() - message.sendTime >= 1100
+                millis() - message.sendTime >=
+                    msgSendDelay
             ) {
                 message.retrying = false;
+
                 message.failed = true;
             }
         }
@@ -2199,7 +2861,8 @@ function msgUpdateRetry() {
 function msgRetry(message) {
     if (
         !message ||
-        message.retrying
+        message.retrying ||
+        !message.failed
     ) {
         return;
     }
@@ -2220,6 +2883,7 @@ function msgDrawScrollbar(viewport) {
 
     let thumbH = max(
         viewport.h * 0.08,
+
         viewport.h *
         viewport.h / totalH
     );
@@ -2230,20 +2894,32 @@ function msgDrawScrollbar(viewport) {
     let thumbY =
         viewport.y +
         travel *
-        (msgScroll / msgScrollMax);
+        (
+            msgScroll /
+            msgScrollMax
+        );
 
     push();
 
     rectMode(CORNER);
 
     noStroke();
+
     fill(150, 125);
 
     rect(
-        viewport.x + viewport.w * 0.98,
+        viewport.x +
+            viewport.w * 0.98,
+
         thumbY,
-        max(1.5, viewport.w * 0.009),
+
+        max(
+            1.5,
+            viewport.w * 0.009
+        ),
+
         thumbH,
+
         3
     );
 
@@ -2253,13 +2929,23 @@ function msgDrawScrollbar(viewport) {
 function msgScrollBy(amount) {
     msgScroll = constrain(
         msgScroll + amount,
+
         0,
+
         msgScrollMax
     );
 }
 
-function messagesMouseWheel(p, event) {
-    if (!msgActive) return;
+function messagesMouseWheel(
+    p,
+    event
+) {
+    if (
+        !msgActive ||
+        !p
+    ) {
+        return;
+    }
 
     let v =
         msgGetLayout(p);
@@ -2272,19 +2958,29 @@ function messagesMouseWheel(p, event) {
     if (!msgHover(viewport)) return;
 
     let amount =
-        event.deltaY ?? event.delta ?? 0;
+        event.deltaY ??
+        event.delta ??
+        0;
 
-    msgScrollBy(amount * 0.65);
+    msgScrollBy(
+        amount * 0.65
+    );
 
     return false;
 }
 
 function messagesMousePressed(p) {
-    if (!msgActive || !p) return;
+    if (
+        !msgActive ||
+        !p
+    ) {
+        return;
+    }
 
     let v =
         msgGetLayout(p);
 
+    msgDragging = false;
     msgDragMoved = false;
 
     if (msgPage === "inbox") {
@@ -2294,7 +2990,8 @@ function messagesMousePressed(p) {
         if (msgHover(viewport)) {
             msgDragging = true;
 
-            msgDragStartY = mouseY;
+            msgDragStartY =
+                mouseY;
 
             msgDragStartScroll =
                 msgScroll;
@@ -2348,7 +3045,8 @@ function messagesMousePressed(p) {
     if (msgHover(viewport)) {
         msgDragging = true;
 
-        msgDragStartY = mouseY;
+        msgDragStartY =
+            mouseY;
 
         msgDragStartScroll =
             msgScroll;
@@ -2366,21 +3064,29 @@ function messagesMouseDragged(p) {
     let movement =
         mouseY - msgDragStartY;
 
-    if (abs(movement) > 5) {
+    if (
+        abs(movement) > 5
+    ) {
         msgDragMoved = true;
     }
 
-    msgScroll = constrain(
-        msgDragStartScroll - movement,
-        0,
-        msgScrollMax
-    );
+    if (msgDragMoved) {
+        msgScroll = constrain(
+            msgDragStartScroll -
+            movement,
+
+            0,
+
+            msgScrollMax
+        );
+    }
 }
 
 function messagesMouseReleased(p) {
     if (
         !msgActive ||
-        !msgDragging
+        !msgDragging ||
+        !p
     ) {
         return;
     }
@@ -2389,6 +3095,7 @@ function messagesMouseReleased(p) {
 
     if (msgDragMoved) {
         msgDragMoved = false;
+
         return;
     }
 
@@ -2446,7 +3153,8 @@ function messagesMouseReleased(p) {
             }
 
             let box = {
-                x: v.x + entry.x,
+                x:
+                    v.x + entry.x,
 
                 y:
                     viewport.y +
@@ -2454,10 +3162,13 @@ function messagesMouseReleased(p) {
                     msgScroll,
 
                 w: entry.w,
+
                 h: entry.h
             };
 
-            if (msgHover(box)) {
+            if (
+                msgHover(box)
+            ) {
                 msgRetry(
                     entry.message
                 );
@@ -2473,7 +3184,9 @@ function messagesKeyboardScroll(event) {
         !msgActive ||
         gameState !== "phone" ||
         phonePage !== "messages" ||
-        msgInputFocused
+        msgInputFocused ||
+        document.activeElement ===
+            msgInputElement
     ) {
         return;
     }
@@ -2545,7 +3258,9 @@ function resetMessagesProgress() {
         new Set(["mom"]);
 
     msgScroll = 0;
+
     msgInboxScroll = 0;
+
     msgScrollMax = 0;
 }
 
