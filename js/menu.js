@@ -60,8 +60,15 @@ function setup() {
 
     setupStoryAudio();
 
-    document.addEventListener("pointerdown", unlockAudio);
-    document.addEventListener("keydown", unlockAudio);
+    document.addEventListener(
+        "pointerdown",
+        unlockAudio
+    );
+
+    document.addEventListener(
+        "keydown",
+        unlockAudio
+    );
 
     unlockAudio();
 }
@@ -87,6 +94,7 @@ function draw() {
     if (!fontReady) return;
 
     cursor(ARROW);
+
     textAlign(CENTER, CENTER);
     rectMode(CENTER);
 
@@ -128,7 +136,10 @@ function drawMenu() {
     push();
 
     textFont(titleFont);
-    textSize(min(width * 0.13, 150));
+
+    textSize(
+        min(width * 0.13, 150)
+    );
 
     while (
         textWidth("LAST SUBWAY") > width * 0.85 &&
@@ -199,59 +210,123 @@ function drawMenuBackground() {
     );
 
     rectMode(CORNER);
+
     noStroke();
-    fill(0, backgroundOpacity);
-    rect(0, 0, width, height);
+
+    fill(
+        0,
+        backgroundOpacity
+    );
+
+    rect(
+        0,
+        0,
+        width,
+        height
+    );
 
     pop();
 }
 
-function drawText(content, x, y, size, font, textColor) {
+function drawText(
+    content,
+    x,
+    y,
+    size,
+    font,
+    textColor
+) {
     push();
 
     noStroke();
+
     fill(textColor);
+
     textFont(font);
     textSize(size);
     textAlign(CENTER, CENTER);
 
-    text(content, x, y);
+    text(
+        content,
+        x,
+        y
+    );
 
     pop();
 }
 
 function getMenuButton(i) {
-    let spacing = min(65, height * 0.09);
+    let spacing = min(
+        65,
+        height * 0.09
+    );
 
     return {
         x: width / 2,
-        y: height * 0.46 + i * spacing,
-        w: min(280, width * 0.8),
-        h: min(45, spacing * 0.8)
+
+        y:
+            height * 0.46 +
+            i * spacing,
+
+        w: min(
+            280,
+            width * 0.8
+        ),
+
+        h: min(
+            45,
+            spacing * 0.8
+        )
     };
 }
 
-function drawButton(label, x, y, w, h) {
-    let hover = insideButton(x, y, w, h);
+function drawButton(
+    label,
+    x,
+    y,
+    w,
+    h
+) {
+    let hover = insideButton(
+        x,
+        y,
+        w,
+        h
+    );
 
     push();
 
     noStroke();
+
     textFont(titleFont);
     textAlign(CENTER, CENTER);
-    textSize(hover ? 32 : 28);
-    fill(hover ? 255 : 190);
 
-    if (hover) cursor(HAND);
+    textSize(
+        hover ? 32 : 28
+    );
+
+    fill(
+        hover ? 255 : 190
+    );
+
+    if (hover) {
+        cursor(HAND);
+    }
 
     while (
         textWidth(label) > w &&
         textSize() > 10
     ) {
-        textSize(textSize() - 1);
+        textSize(
+            textSize() - 1
+        );
     }
 
-    text(label, x, y);
+    text(
+        label,
+        x,
+        y
+    );
 
     pop();
 }
@@ -268,18 +343,56 @@ function drawInstructions() {
 
     let instructions = [
         "MOUSE — Look around and interact",
-        "F — Flashlight",
-        "SPACE — Calm down",
-        "MICROPHONE — Speak or ask for help"
+        "SCROLL — Explore conversations",
+        "KEYBOARD — Type messages",
+        "INDEX FINGER — Follow the melody",
+        "PINCH — Hold the phone",
+        "OPEN PALM — Turn on the flashlight",
+        "MOVE HAND — Control the light"
     ];
 
-    for (let i = 0; i < instructions.length; i++) {
+    for (
+        let i = 0;
+        i < instructions.length;
+        i++
+    ) {
+        let size = min(
+            width * 0.038,
+            height * 0.042,
+            25
+        );
+
+        push();
+
+        textFont(bodyFont);
+        textSize(size);
+
+        while (
+            textWidth(instructions[i]) >
+                width * 0.88 &&
+            textSize() > 10
+        ) {
+            textSize(
+                textSize() - 1
+            );
+        }
+
+        size = textSize();
+
+        pop();
+
         drawText(
             instructions[i],
+
             width / 2,
-            height * (0.35 + i * 0.08),
-            min(width * 0.045, 25),
+
+            height *
+            (0.30 + i * 0.065),
+
+            size,
+
             bodyFont,
+
             color(220)
         );
     }
@@ -312,13 +425,23 @@ function drawCredits() {
         "Fall 2026"
     ];
 
-    for (let i = 0; i < credits.length; i++) {
+    for (
+        let i = 0;
+        i < credits.length;
+        i++
+    ) {
         drawText(
             credits[i],
+
             width / 2,
-            height * (0.46 + i * 0.085),
+
+            height *
+            (0.46 + i * 0.085),
+
             24,
+
             bodyFont,
+
             color(220)
         );
     }
@@ -342,22 +465,45 @@ function mousePressed() {
     if (!fontReady) return;
 
     if (gameState === "menu") {
-        for (let i = 0; i < menuButtons.length; i++) {
+        for (
+            let i = 0;
+            i < menuButtons.length;
+            i++
+        ) {
             let b = getMenuButton(i);
 
-            if (insideButton(b.x, b.y, b.w, b.h)) {
+            if (
+                insideButton(
+                    b.x,
+                    b.y,
+                    b.w,
+                    b.h
+                )
+            ) {
                 playButtonSound();
 
                 if (i === 0) {
+                    resetGameProgress();
+
                     startStory();
+
                     saveGame("story");
                 }
 
-                if (i === 1) loadGame();
-                if (i === 2) gameState = "instructions";
-                if (i === 3) gameState = "credits";
+                if (i === 1) {
+                    loadGame();
+                }
+
+                if (i === 2) {
+                    gameState = "instructions";
+                }
+
+                if (i === 3) {
+                    gameState = "credits";
+                }
 
                 updateMenuMusic();
+
                 return;
             }
         }
@@ -377,11 +523,46 @@ function mousePressed() {
         )
     ) {
         playButtonSound();
+
         gameState = "menu";
+
+        updateMenuMusic();
     }
 }
 
-function insideButton(x, y, w, h) {
+function mouseDragged() {
+    if (
+        gameState === "phone" &&
+        typeof phoneMouseDragged === "function"
+    ) {
+        phoneMouseDragged();
+    }
+}
+
+function mouseReleased() {
+    if (
+        gameState === "phone" &&
+        typeof phoneMouseReleased === "function"
+    ) {
+        phoneMouseReleased();
+    }
+}
+
+function mouseWheel(event) {
+    if (
+        gameState === "phone" &&
+        typeof phoneMouseWheel === "function"
+    ) {
+        return phoneMouseWheel(event);
+    }
+}
+
+function insideButton(
+    x,
+    y,
+    w,
+    h
+) {
     return (
         abs(mouseX - x) < w / 2 &&
         abs(mouseY - y) < h / 2
@@ -391,7 +572,9 @@ function insideButton(x, y, w, h) {
 async function unlockAudio() {
     try {
         await Tone.start();
+
         updateMenuMusic();
+
     } catch (error) {
         console.error(error);
     }
@@ -412,25 +595,45 @@ function updateMenuMusic() {
         "credits"
     ].includes(gameState);
 
-    if (shouldPlay && !menuMusicPlaying) {
+    if (
+        shouldPlay &&
+        !menuMusicPlaying
+    ) {
         menuMusic.start();
+
         menuMusicPlaying = true;
     }
 
-    if (!shouldPlay && menuMusicPlaying) {
+    if (
+        !shouldPlay &&
+        menuMusicPlaying
+    ) {
         menuMusic.stop();
+
         menuMusicPlaying = false;
     }
+}
+
+function startMenuMusic() {
+    updateMenuMusic();
 }
 
 async function playButtonSound() {
     try {
         await Tone.start();
 
-        if (!buttonSound || !buttonSound.loaded) return;
+        if (
+            !buttonSound ||
+            !buttonSound.loaded
+        ) {
+            return;
+        }
 
-        if (buttonSound.state === "started") {
+        if (
+            buttonSound.state === "started"
+        ) {
             buttonSound.restart();
+
         } else {
             buttonSound.start();
         }
@@ -440,9 +643,75 @@ async function playButtonSound() {
     }
 }
 
+function resetGameProgress() {
+    if (
+        typeof stopPhoneBranch === "function"
+    ) {
+        stopPhoneBranch();
+    }
+
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
+        stopStoryAudio();
+    }
+
+    if (
+        typeof resetMessagesProgress === "function"
+    ) {
+        resetMessagesProgress();
+    }
+
+    if (
+        typeof camMelodyClueFound !== "undefined"
+    ) {
+        camMelodyClueFound = false;
+    }
+
+    if (
+        typeof flFlashlightClueFound !== "undefined"
+    ) {
+        flFlashlightClueFound = false;
+    }
+
+    if (
+        typeof resetMonsterGrowl === "function"
+    ) {
+        resetMonsterGrowl();
+    }
+
+    if (
+        typeof phoneBattery !== "undefined"
+    ) {
+        phoneBattery = 5;
+    }
+
+    if (
+        typeof storyPhonePickedUp !== "undefined"
+    ) {
+        storyPhonePickedUp = false;
+    }
+
+    if (
+        typeof storyPhoneGlow !== "undefined"
+    ) {
+        storyPhoneGlow = 0;
+    }
+
+    if (
+        typeof storyPhoneHover !== "undefined"
+    ) {
+        storyPhoneHover = false;
+    }
+}
+
 function saveGame(stage) {
     try {
-        localStorage.setItem("lastSubwaySave", stage);
+        localStorage.setItem(
+            "lastSubwaySave",
+            stage
+        );
+
     } catch (error) {
         console.error(error);
     }
@@ -452,17 +721,24 @@ function loadGame() {
     let savedGame;
 
     try {
-        savedGame = localStorage.getItem("lastSubwaySave");
+        savedGame = localStorage.getItem(
+            "lastSubwaySave"
+        );
+
     } catch (error) {
         console.error(error);
+
         return;
     }
 
     if (savedGame === "phone") {
         startStory();
 
-        storyIndex = storyScenes.length - 1;
+        storyIndex =
+            storyScenes.length - 1;
+
         storyFinished = true;
+
         storyLookedLeft = true;
         storyLookedRight = true;
 
@@ -477,41 +753,127 @@ function loadGame() {
 }
 
 function keyPressed() {
-    if (keyCode === ESCAPE) {
-        stopStoryAudio();
-        gameState = "menu";
+    if (
+        gameState === "phone" &&
+        phonePage === "messages" &&
+        typeof msgInputFocused !== "undefined" &&
+        msgInputFocused
+    ) {
+        if (
+            keyCode === ESCAPE &&
+            typeof msgBlurInput === "function"
+        ) {
+            msgBlurInput();
+
+            return false;
+        }
+
+        return;
     }
+
+    if (keyCode !== ESCAPE) {
+        return;
+    }
+
+    if (gameState === "phone") {
+        if (
+            typeof isPhoneInteractionLocked === "function" &&
+            isPhoneInteractionLocked()
+        ) {
+            return false;
+        }
+
+        if (
+            typeof stopPhoneBranch === "function"
+        ) {
+            stopPhoneBranch();
+        }
+    }
+
+    if (
+        typeof stopMonsterGrowl === "function"
+    ) {
+        stopMonsterGrowl();
+    }
+
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
+        stopStoryAudio();
+    }
+
+    gameState = "menu";
+
+    updateMenuMusic();
+
+    return false;
 }
 
-function drawHandDrawnDivider(cx, cy, totalWidth) {
-    let startX = cx - totalWidth / 2;
+function drawHandDrawnDivider(
+    cx,
+    cy,
+    totalWidth
+) {
+    let startX =
+        cx - totalWidth / 2;
 
     push();
 
     stroke(170);
     strokeWeight(1.5);
+
     noFill();
 
     beginShape();
 
-    for (let i = 0; i <= 60; i++) {
-        let x = startX + i * totalWidth / 60;
-        let y = cy + (noise(i * 0.3 + 100) - 0.5) * 5;
+    for (
+        let i = 0;
+        i <= 60;
+        i++
+    ) {
+        let x =
+            startX +
+            i * totalWidth / 60;
 
-        vertex(x, y);
+        let y =
+            cy +
+            (
+                noise(i * 0.3 + 100) -
+                0.5
+            ) * 5;
+
+        vertex(
+            x,
+            y
+        );
     }
 
     endShape();
 
     fill(0);
 
-    for (let i = 0; i < 5; i++) {
-        let x = startX + i * totalWidth / 4;
+    for (
+        let i = 0;
+        i < 5;
+        i++
+    ) {
+        let x =
+            startX +
+            i * totalWidth / 4;
 
         beginShape();
 
-        for (let a = 0; a < TWO_PI; a += 0.2) {
-            let r = 5 + (noise(a * 2 + i * 10) - 0.5) * 3;
+        for (
+            let a = 0;
+            a < TWO_PI;
+            a += 0.2
+        ) {
+            let r =
+                5 +
+                (
+                    noise(a * 2 + i * 10) -
+                    0.5
+                ) * 3;
 
             vertex(
                 x + cos(a) * r,
@@ -526,5 +888,8 @@ function drawHandDrawnDivider(cx, cy, totalWidth) {
 }
 
 function windowResized() {
-    resizeCanvas(windowWidth, windowHeight);
+    resizeCanvas(
+        windowWidth,
+        windowHeight
+    );
 }

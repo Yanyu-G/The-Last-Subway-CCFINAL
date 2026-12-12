@@ -1598,7 +1598,7 @@ function drawCallEnding() {
         );
 
         text(
-            "BACK TO MENU",
+            "BACK TO PHONE",
             b.x,
             b.y
         );
@@ -1635,14 +1635,10 @@ function callEndingMousePressed() {
 function returnCallToMenu() {
     closePhoneApp();
 
-    if (typeof stopStoryAudio === "function") {
-        stopStoryAudio();
-    }
+    gameState = "phone";
 
-    gameState = "menu";
-
-    if (typeof startMenuMusic === "function") {
-        startMenuMusic();
+    if (typeof updateStoryAudio === "function") {
+        updateStoryAudio();
     }
 
     cursor(ARROW);

@@ -2137,43 +2137,13 @@ function drawFlashlightSuccess() {
 }
 
 function returnFlashlightToSubway() {
+    stopMonsterGrowl("flashlight");
+
     closePhoneApp();
 
-    gameState = "story";
+    gameState = "phone";
 
-    if (
-        typeof skipStory === "function"
-    ) {
-        skipStory();
-    }
-
-    if (
-        typeof storyPhonePickedUp !== "undefined"
-    ) {
-        storyPhonePickedUp = false;
-    }
-
-    if (
-        typeof storyPhoneGlow !== "undefined"
-    ) {
-        storyPhoneGlow = 0;
-    }
-
-    if (
-        typeof storyPhoneHover !== "undefined"
-    ) {
-        storyPhoneHover = false;
-    }
-
-    if (
-        typeof storySceneStart !== "undefined"
-    ) {
-        storySceneStart = millis();
-    }
-
-    if (
-        typeof updateStoryAudio === "function"
-    ) {
+    if (typeof updateStoryAudio === "function") {
         updateStoryAudio();
     }
 
@@ -2294,20 +2264,14 @@ function drawFlashlightEnding() {
 }
 
 function returnFlashlightToMenu() {
+    stopMonsterGrowl("flashlight");
+
     closePhoneApp();
 
-    if (
-        typeof stopStoryAudio === "function"
-    ) {
-        stopStoryAudio();
-    }
+    gameState = "phone";
 
-    gameState = "menu";
-
-    if (
-        typeof startMenuMusic === "function"
-    ) {
-        startMenuMusic();
+    if (typeof updateStoryAudio === "function") {
+        updateStoryAudio();
     }
 
     cursor(ARROW);
