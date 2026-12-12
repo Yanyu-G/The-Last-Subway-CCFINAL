@@ -22,7 +22,6 @@ let camLastSeen = 0;
 let camLastDetection = 0;
 
 let camMouseMode = false;
-
 let camTarget = null;
 let camParticles = [];
 
@@ -39,7 +38,6 @@ let camDelay;
 let camFilter;
 let camLimiter;
 let camDeathSound;
-
 let camAudioPromise;
 
 let camPhoneScale = 0.96;
@@ -56,10 +54,13 @@ let camMissPenalty = 14;
 let camHitPush = 8;
 
 let camHintOpacity = 65;
-
 let camHints = [];
 let camNextHintTime = 0;
 let camLastHint = "";
+
+let camMelodyClueFound = false;
+
+let camSuccessDuration = 6000;
 
 let camHintWords = [
     "Follow the sound",
@@ -74,14 +75,8 @@ let camHintWords = [
 ];
 
 let camMelody = [
-    "A3", "C4", "E4", "G4",
-    "E4", "D4", "C4", "E4",
-
-    "F4", "A4", "G4", "E4",
-    "D4", "F4", "E4", "D4",
-
-    "C4", "E4", "G4", "C5",
-    "B4", "G4", "E4", "C5"
+    "C4", "C4", "G4", "G4", "A4", "A4", "G4",
+    "F4", "F4", "E4", "E4", "D4", "D4", "C4"
 ];
 
 function loadCameraAssets() {
@@ -122,14 +117,12 @@ async function setupCameraAudio() {
                 oscillator: {
                     type: "sine"
                 },
-
                 envelope: {
                     attack: 0.008,
                     decay: 0.45,
                     sustain: 0.08,
                     release: 1.2
                 },
-
                 volume: -7
             }
         ).connect(camDelay);
@@ -140,14 +133,12 @@ async function setupCameraAudio() {
                 oscillator: {
                     type: "triangle"
                 },
-
                 envelope: {
                     attack: 0.15,
                     decay: 0.5,
                     sustain: 0.15,
                     release: 1.8
                 },
-
                 volume: -19
             }
         ).connect(camFilter);
@@ -161,7 +152,6 @@ async function setupCameraAudio() {
             await camDeathSound.load(
                 "./assets/music/death.mp3"
             );
-
         } catch (error) {
             console.error(error);
         }
@@ -174,7 +164,6 @@ function startCameraBranch() {
     stopCameraBranch();
 
     camActive = true;
-
     camPhase = "loading";
     camStatus = "CONNECTING...";
 
@@ -183,7 +172,6 @@ function startCameraBranch() {
 
     camFinger = null;
     camLastSeen = 0;
-
     camMouseMode = false;
 
     camTarget = null;
@@ -197,7 +185,6 @@ function startCameraBranch() {
 
     camHints = [];
     camLastHint = "";
-
     camNextHintTime = millis() + 1000;
 
     loadCameraAssets();
@@ -213,7 +200,6 @@ function startCameraGame() {
     }
 
     camPhase = "playing";
-
     camGameStart = millis();
 
     camDanger = 5;
@@ -250,7 +236,6 @@ async function enableCameraTracking() {
                 height: { ideal: 480 },
                 facingMode: "user"
             },
-
             audio: false
         });
 
@@ -258,14 +243,12 @@ async function enableCameraTracking() {
             stream.getTracks().forEach(
                 track => track.stop()
             );
-
             return;
         }
 
         camStream = stream;
 
         capture = createVideo([]);
-
         capture.hide();
 
         capture.elt.autoplay = true;
@@ -296,7 +279,6 @@ async function enableCameraTracking() {
                         capture.elt.videoWidth,
                         capture.elt.videoHeight
                     );
-
                     resolve();
                     return;
                 }
@@ -357,7 +339,6 @@ async function enableCameraTracking() {
                                 }
                             );
                         }
-
                     } catch (error) {
                         clearTimeout(timeout);
                         reject(error);
@@ -397,9 +378,6 @@ async function enableCameraTracking() {
             }
         );
 
-        console.log("Camera connected");
-        console.log("HandPose detection started");
-
     } catch (error) {
         console.error(error);
 
@@ -419,7 +397,6 @@ async function enableCameraTracking() {
             camVideo = null;
             camStream = null;
             camRunning = false;
-
             camPhase = "error";
 
             camStatus =
@@ -482,7 +459,6 @@ function cameraGotHands(hands) {
             x: nx,
             y: ny
         };
-
     } else {
         camFinger.x = lerp(
             camFinger.x,
@@ -644,9 +620,7 @@ function getCameraTargetPosition(v) {
     return {
         x: v.x + camTarget.x * v.w,
         y: v.y + camTarget.y * v.h,
-
-        r: min(v.w, v.h) *
-            camTargetSize
+        r: min(v.w, v.h) * camTargetSize
     };
 }
 
@@ -656,8 +630,7 @@ function checkCameraTarget(v) {
     let t = getCameraTargetPosition(v);
     let pointer = getCameraPointer(v);
 
-    let age =
-        millis() - camTarget.born;
+    let age = millis() - camTarget.born;
 
     if (age > camTarget.duration) {
         missCameraTarget();
@@ -694,9 +667,7 @@ function hitCameraTarget(v) {
         return;
     }
 
-    let t =
-        getCameraTargetPosition(v);
-
+    let t = getCameraTargetPosition(v);
     let index = camNoteIndex;
 
     playCameraNote(index);
@@ -713,15 +684,16 @@ function hitCameraTarget(v) {
     );
 
     camNoteIndex++;
-
     camTarget = null;
 
-    camNextTargetTime =
-        millis() + camTargetDelay;
+    let delay = index % 7 === 6
+        ? 650
+        : camTargetDelay;
 
-    if (
-        camNoteIndex >= camMelody.length
-    ) {
+    camNextTargetTime =
+        millis() + delay;
+
+    if (camNoteIndex >= camMelody.length) {
         startCameraSuccess();
     }
 }
@@ -757,7 +729,7 @@ function playCameraNote(index) {
         index / camMelody.length;
 
     let brightness = lerp(
-        1800,
+        2200,
         6500,
         progress
     );
@@ -769,41 +741,18 @@ function playCameraNote(index) {
         );
     }
 
+    let duration =
+        index % 7 === 6
+            ? 0.9
+            : 0.45;
+
     try {
         camSynth.triggerAttackRelease(
             note,
-            0.45,
+            duration,
             now,
             0.85
         );
-
-        if (
-            index >= 8 &&
-            index % 4 === 0 &&
-            camHarmony
-        ) {
-            let bassNotes = [
-                "A3",
-                "C3",
-                "F3",
-                "G3",
-                "C3",
-                "G3"
-            ];
-
-            let bass = bassNotes[
-                floor(index / 4) %
-                bassNotes.length
-            ];
-
-            camHarmony.triggerAttackRelease(
-                bass,
-                1.2,
-                now,
-                0.5
-            );
-        }
-
     } catch (error) {
         console.error(error);
     }
@@ -824,20 +773,12 @@ function createCameraParticles(x, y, r) {
 
         camParticles.push({
             type: "dot",
-
             x,
             y,
-
-            vx: cos(angle) *
-                random(18, 65),
-
-            vy: sin(angle) *
-                random(18, 65),
-
+            vx: cos(angle) * random(18, 65),
+            vy: sin(angle) * random(18, 65),
             size: random(1.5, 4),
-
             born: millis(),
-
             duration: random(350, 850)
         });
     }
@@ -859,17 +800,11 @@ function drawCameraParticles() {
             1
         );
 
-        let alpha =
-            220 * (1 - progress);
+        let alpha = 220 * (1 - progress);
 
         if (p.type === "ring") {
             noFill();
-
-            stroke(
-                245,
-                alpha
-            );
-
+            stroke(245, alpha);
             strokeWeight(1.5);
 
             circle(
@@ -878,14 +813,9 @@ function drawCameraParticles() {
                 p.r * 2 *
                 (1 + progress * 1.8)
             );
-
         } else {
             noStroke();
-
-            fill(
-                245,
-                alpha
-            );
+            fill(245, alpha);
 
             circle(
                 p.x + p.vx * progress,
@@ -918,7 +848,6 @@ function updateCameraBranch(v) {
 
         let speed = min(
             9,
-
             camApproachSpeed +
             elapsed * camAcceleration
         );
@@ -957,17 +886,9 @@ function updateCameraBranch(v) {
             0.04
         );
 
-        if (
-            millis() - camEndingTime > 3500
-        ) {
-            camPhase = "escaped";
+        if (millis() - camEndingTime >= 2200) {
+            camPhase = "clue";
             camEndingTime = millis();
-
-            if (
-                typeof stopStoryAudio === "function"
-            ) {
-                stopStoryAudio();
-            }
         }
     }
 
@@ -976,6 +897,7 @@ function updateCameraBranch(v) {
         millis() - camEndingTime >= 1200
     ) {
         camPhase = "dead";
+        camEndingTime = millis();
     }
 }
 
@@ -988,10 +910,14 @@ function drawCameraLandscape() {
 
     updateCameraBranch(v);
 
+    if (camPhase === "clue") {
+        drawCameraClueScene();
+        return;
+    }
+
     if (
         camPhase === "blackout" ||
-        camPhase === "dead" ||
-        camPhase === "escaped"
+        camPhase === "dead"
     ) {
         drawCameraEnding();
         return;
@@ -1004,11 +930,8 @@ function drawCameraLandscape() {
     push();
 
     rectMode(CORNER);
-
     noStroke();
-
     fill(0, 110);
-
     rect(0, 0, width, height);
 
     pop();
@@ -1024,7 +947,6 @@ function drawCameraLandscape() {
     );
 
     rotate(HALF_PI);
-
     imageMode(CENTER);
 
     image(
@@ -1040,7 +962,6 @@ function drawCameraLandscape() {
     push();
 
     drawingContext.save();
-
     drawingContext.beginPath();
 
     drawingContext.rect(
@@ -1067,16 +988,12 @@ function drawCameraScreen(p) {
     let v = getCameraView(p);
 
     drawCameraBackground(v);
-
     drawCameraMonster(v);
-
     drawCameraParticles();
 
     if (camPhase === "playing") {
         drawCameraTarget(v);
-
         drawCameraFinger(v);
-
         drawCameraProgress(v);
     }
 
@@ -1094,9 +1011,7 @@ function drawCameraBackground(v) {
     push();
 
     rectMode(CORNER);
-
     noStroke();
-
     fill(0);
 
     rect(
@@ -1122,13 +1037,9 @@ function drawCameraBackground(v) {
 
         image(
             img,
-
             v.x + v.w / 2 + sway,
-
             v.y + v.h / 2,
-
             img.width * ratio,
-
             img.height * ratio
         );
     }
@@ -1137,15 +1048,11 @@ function drawCameraBackground(v) {
 
     let gradient = ctx.createRadialGradient(
         v.x + v.w / 2,
-
         v.y + v.h / 2,
-
         v.h * 0.1,
 
         v.x + v.w / 2,
-
         v.y + v.h / 2,
-
         max(v.w, v.h) * 0.65
     );
 
@@ -1231,21 +1138,13 @@ function drawCameraMonster(v) {
     push();
 
     imageMode(CORNER);
-
-    tint(
-        255,
-        opacity
-    );
+    tint(255, opacity);
 
     image(
         camMonster,
-
         x - w / 2,
-
         y,
-
         w,
-
         h
     );
 
@@ -1255,8 +1154,7 @@ function drawCameraMonster(v) {
 function drawCameraTarget(v) {
     if (!camTarget) return;
 
-    let t =
-        getCameraTargetPosition(v);
+    let t = getCameraTargetPosition(v);
 
     let age =
         millis() - camTarget.born;
@@ -1274,11 +1172,7 @@ function drawCameraTarget(v) {
     );
 
     let outerRadius =
-        t.r * lerp(
-            1.9,
-            1,
-            progress
-        );
+        t.r * lerp(1.9, 1, progress);
 
     push();
 
@@ -1288,11 +1182,7 @@ function drawCameraTarget(v) {
     drawingContext.shadowBlur = 18;
 
     noStroke();
-
-    fill(
-        235,
-        25 * appear
-    );
+    fill(235, 25 * appear);
 
     circle(
         t.x,
@@ -1301,12 +1191,7 @@ function drawCameraTarget(v) {
     );
 
     noFill();
-
-    stroke(
-        235,
-        230 * appear
-    );
-
+    stroke(235, 230 * appear);
     strokeWeight(2);
 
     circle(
@@ -1317,11 +1202,7 @@ function drawCameraTarget(v) {
 
     drawingContext.shadowBlur = 4;
 
-    stroke(
-        220,
-        110 * appear
-    );
-
+    stroke(220, 110 * appear);
     strokeWeight(1);
 
     circle(
@@ -1331,24 +1212,15 @@ function drawCameraTarget(v) {
     );
 
     noStroke();
+    fill(240, 160 * appear);
 
-    fill(
-        240,
-        160 * appear
-    );
-
-    circle(
-        t.x,
-        t.y,
-        4
-    );
+    circle(t.x, t.y, 4);
 
     pop();
 }
 
 function drawCameraFinger(v) {
-    let pointer =
-        getCameraPointer(v);
+    let pointer = getCameraPointer(v);
 
     if (!pointer) return;
 
@@ -1360,7 +1232,6 @@ function drawCameraFinger(v) {
     drawingContext.shadowBlur = 12;
 
     noStroke();
-
     fill(255, 45);
 
     circle(
@@ -1384,8 +1255,8 @@ function drawCameraProgress(v) {
     let count = camMelody.length;
 
     let gap = min(
-        v.w * 0.022,
-        17
+        v.w * 0.035,
+        22
     );
 
     let total =
@@ -1409,7 +1280,6 @@ function drawCameraProgress(v) {
                 "white";
 
             drawingContext.shadowBlur = 5;
-
         } else {
             fill(180, 55);
 
@@ -1440,16 +1310,13 @@ function drawCameraStatus(v) {
     );
 
     noStroke();
-
     fill(230, 160);
 
     textAlign(LEFT, CENTER);
 
     text(
         "CAMERA",
-
         v.x + v.w * 0.035,
-
         v.y + v.h * 0.05
     );
 
@@ -1463,9 +1330,7 @@ function drawCameraStatus(v) {
 
     text(
         label,
-
         v.x + v.w * 0.965,
-
         v.y + v.h * 0.05
     );
 
@@ -1477,11 +1342,9 @@ function drawCameraConnection(v) {
 
     textFont("Arial");
     textStyle(NORMAL);
-
     textAlign(CENTER, CENTER);
 
     noStroke();
-
     fill(220, 150);
 
     textSize(
@@ -1493,9 +1356,7 @@ function drawCameraConnection(v) {
 
     text(
         camStatus,
-
         v.x + v.w / 2,
-
         v.y + v.h * 0.13
     );
 
@@ -1509,17 +1370,13 @@ function drawCameraConnection(v) {
 
         text(
             "CLICK TO RETRY",
-
             v.x + v.w / 2,
-
             v.y + v.h * 0.22
         );
 
         text(
             "PRESS M FOR MOUSE MODE",
-
             v.x + v.w / 2,
-
             v.y + v.h * 0.30
         );
     }
@@ -1534,40 +1391,27 @@ function getCameraHintZones(p) {
         {
             x: gap,
             y: gap,
-
             w: width - gap * 2,
-
             h: p.y - gap * 2
         },
-
         {
             x: gap,
-
             y: p.y + p.h + gap,
-
             w: width - gap * 2,
-
             h: height - p.y -
                 p.h - gap * 2
         },
-
         {
             x: gap,
             y: p.y,
-
             w: p.x - gap * 2,
-
             h: p.h
         },
-
         {
             x: p.x + p.w + gap,
-
             y: p.y,
-
             w: width - p.x -
                 p.w - gap * 2,
-
             h: p.h
         }
     ].filter(
@@ -1578,8 +1422,7 @@ function getCameraHintZones(p) {
 function spawnCameraHint(p) {
     if (camHints.length >= 2) return;
 
-    let zones =
-        getCameraHintZones(p);
+    let zones = getCameraHintZones(p);
 
     if (!zones.length) return;
 
@@ -1588,7 +1431,6 @@ function spawnCameraHint(p) {
     );
 
     let content = random(words);
-
     let zone = random(zones);
 
     let size = min(
@@ -1607,7 +1449,6 @@ function spawnCameraHint(p) {
         size > 9
     ) {
         size--;
-
         textSize(size);
     }
 
@@ -1624,31 +1465,21 @@ function spawnCameraHint(p) {
 
         x: random(
             zone.x + tw / 2,
-
             zone.x + zone.w - tw / 2
         ),
 
         y: random(
             zone.y + size / 2,
-
             max(
                 zone.y + size / 2,
-
                 zone.y + zone.h - size / 2
             )
         ),
 
         size,
-
         born: millis(),
-
-        duration: random(
-            3200,
-            4800
-        ),
-
+        duration: random(3200, 4800),
         driftX: random(-10, 10),
-
         driftY: random(-7, -2)
     });
 }
@@ -1668,10 +1499,7 @@ function updateCameraHints(p) {
         spawnCameraHint(p);
 
         camNextHintTime =
-            now + random(
-                2200,
-                3500
-            );
+            now + random(2200, 3500);
     }
 }
 
@@ -1683,7 +1511,6 @@ function drawCameraHints(p) {
     push();
 
     ctx.save();
-
     ctx.beginPath();
 
     ctx.rect(
@@ -1703,16 +1530,13 @@ function drawCameraHints(p) {
     ctx.clip("evenodd");
 
     textFont(bodyFont);
-
     textAlign(CENTER, CENTER);
-
     noStroke();
 
     for (let hint of camHints) {
         let progress = constrain(
             (millis() - hint.born) /
             hint.duration,
-
             0,
             1
         );
@@ -1722,11 +1546,7 @@ function drawCameraHints(p) {
             camHintOpacity;
 
         textSize(hint.size);
-
-        fill(
-            225,
-            alpha
-        );
+        fill(225, alpha);
 
         drawingContext.shadowColor =
             "rgba(230,230,230,0.2)";
@@ -1735,12 +1555,8 @@ function drawCameraHints(p) {
 
         text(
             hint.content,
-
-            hint.x +
-            hint.driftX * progress,
-
-            hint.y +
-            hint.driftY * progress
+            hint.x + hint.driftX * progress,
+            hint.y + hint.driftY * progress
         );
     }
 
@@ -1753,7 +1569,6 @@ function startCameraDeath() {
     if (camPhase !== "playing") return;
 
     camPhase = "blackout";
-
     camEndingTime = millis();
 
     camTarget = null;
@@ -1770,9 +1585,7 @@ function startCameraDeath() {
         camHarmony.releaseAll();
     }
 
-    if (
-        typeof stopStoryAudio === "function"
-    ) {
+    if (typeof stopStoryAudio === "function") {
         stopStoryAudio();
     }
 
@@ -1785,11 +1598,12 @@ function startCameraSuccess() {
     if (camPhase !== "playing") return;
 
     camPhase = "success";
-
     camEndingTime = millis();
 
     camTarget = null;
     camHints = [];
+
+    camMelodyClueFound = true;
 
     stopCameraTracking();
 
@@ -1797,15 +1611,18 @@ function startCameraSuccess() {
         camHarmony.triggerAttackRelease(
             ["C3", "G3", "C4", "E4"],
             2.5,
-            Tone.now() + 0.1,
-            0.6
+            Tone.now() + 0.8,
+            0.35
         );
     }
 }
 
 function drawCameraSuccessFade() {
+    let elapsed =
+        millis() - camEndingTime;
+
     let progress = constrain(
-        (millis() - camEndingTime) / 3500,
+        (elapsed - 1000) / 1200,
         0,
         1
     );
@@ -1813,11 +1630,10 @@ function drawCameraSuccessFade() {
     push();
 
     rectMode(CORNER);
-
     noStroke();
 
     fill(
-        235,
+        0,
         pow(progress, 2) * 255
     );
 
@@ -1831,18 +1647,116 @@ function drawCameraSuccessFade() {
     pop();
 }
 
+function drawCameraClueScene() {
+    let elapsed =
+        millis() - camEndingTime;
+
+    drawStoryLookBackground();
+    drawStoryLighting();
+    updateStoryAudio();
+
+    push();
+
+    rectMode(CORNER);
+    noStroke();
+
+    let blackFade = constrain(
+        1 - elapsed / 1000,
+        0,
+        1
+    );
+
+    fill(0, blackFade * 255);
+
+    rect(
+        0,
+        0,
+        width,
+        height
+    );
+
+    let fadeIn = constrain(
+        (elapsed - 700) / 1300,
+        0,
+        1
+    );
+
+    let fadeOut = constrain(
+        (camSuccessDuration - elapsed) / 1200,
+        0,
+        1
+    );
+
+    let alpha =
+        min(fadeIn, fadeOut) * 235;
+
+    textFont(bodyFont);
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+
+    textSize(
+        min(width * 0.025, 34)
+    );
+
+    drawingContext.shadowColor =
+        "rgba(0,0,0,0.9)";
+
+    drawingContext.shadowBlur = 8;
+
+    fill(235, alpha);
+
+    text(
+        "I've heard this melody before...",
+        width / 2,
+        height * 0.73
+    );
+
+    pop();
+
+    if (elapsed >= camSuccessDuration) {
+        returnCameraToSubway();
+    }
+}
+
+function returnCameraToSubway() {
+    closePhoneApp();
+
+    gameState = "story";
+
+    if (typeof skipStory === "function") {
+        skipStory();
+    }
+
+    if (typeof storyPhonePickedUp !== "undefined") {
+        storyPhonePickedUp = false;
+    }
+
+    if (typeof storyPhoneGlow !== "undefined") {
+        storyPhoneGlow = 0;
+    }
+
+    if (typeof storyPhoneHover !== "undefined") {
+        storyPhoneHover = false;
+    }
+
+    if (typeof storySceneStart !== "undefined") {
+        storySceneStart = millis();
+    }
+
+    if (typeof updateStoryAudio === "function") {
+        updateStoryAudio();
+    }
+
+    cursor(ARROW);
+}
+
 function drawCameraEnding() {
     if (camPhase === "blackout") {
         background(0);
         return;
     }
 
-    let success =
-        camPhase === "escaped";
-
-    background(
-        success ? 230 : 0
-    );
+    background(0);
 
     let elapsed =
         millis() - camEndingTime;
@@ -1850,8 +1764,8 @@ function drawCameraEnding() {
     let alpha = constrain(
         map(
             elapsed,
-            success ? 0 : 1200,
-            success ? 1500 : 3000,
+            0,
+            1800,
             0,
             255
         ),
@@ -1862,81 +1776,40 @@ function drawCameraEnding() {
     push();
 
     textFont("Boredom");
-
     textStyle(NORMAL);
-
     textAlign(CENTER, CENTER);
 
     noStroke();
-
-    fill(
-        success ? 35 : 225,
-        alpha
-    );
+    fill(225, alpha);
 
     textSize(
-        success
-            ? min(width * 0.065, 90)
-            : min(width * 0.13, 150)
+        min(width * 0.13, 150)
     );
 
     text(
-        success
-            ? "THE NIGHTMARE FADES"
-            : "YOU DIED",
-
+        "YOU DIED",
         width / 2,
-
         height * 0.42
     );
 
-    if (success) {
-        textFont(bodyFont);
-
-        textSize(
-            min(
-                width * 0.025,
-                28
-            )
-        );
-
-        text(
-            "YOU ARE FREE",
-
-            width / 2,
-
-            height * 0.53
-        );
-    }
-
     pop();
 
-    if (
-        elapsed >=
-        (success ? 1500 : 3000)
-    ) {
-        drawCameraMenuButton(success);
+    if (elapsed >= 1800) {
+        drawCameraMenuButton();
     }
 }
 
 function getCameraMenuButton() {
     return {
         x: width / 2,
-
         y: height * 0.70,
-
-        w: min(
-            width * 0.5,
-            380
-        ),
-
+        w: min(width * 0.5, 380),
         h: 60
     };
 }
 
-function drawCameraMenuButton(success) {
-    let b =
-        getCameraMenuButton();
+function drawCameraMenuButton() {
+    let b = getCameraMenuButton();
 
     let hover = insideButton(
         b.x,
@@ -1948,38 +1821,21 @@ function drawCameraMenuButton(success) {
     push();
 
     textFont(bodyFont);
-
     textStyle(NORMAL);
-
     textAlign(CENTER, CENTER);
-
     noStroke();
 
     textSize(
-        min(
-            width * 0.03,
-            28
-        )
+        min(width * 0.03, 28)
     );
 
-    if (success) {
-        fill(
-            hover ? 0 : 75
-        );
-
-    } else {
-        fill(
-            hover ? 255 : 160
-        );
-    }
+    fill(hover ? 255 : 160);
 
     if (hover) cursor(HAND);
 
     text(
         "BACK TO MENU",
-
         b.x,
-
         b.y
     );
 
@@ -1989,38 +1845,33 @@ function drawCameraMenuButton(success) {
 function returnCameraToMenu() {
     closePhoneApp();
 
-    if (
-        typeof stopStoryAudio === "function"
-    ) {
+    if (typeof stopStoryAudio === "function") {
         stopStoryAudio();
     }
 
     gameState = "menu";
 
-    if (
-        typeof startMenuMusic === "function"
-    ) {
+    if (typeof startMenuMusic === "function") {
         startMenuMusic();
     }
 }
 
 function cameraBranchMousePressed(p) {
     if (
-        camPhase === "dead" ||
-        camPhase === "escaped"
+        camPhase === "success" ||
+        camPhase === "clue" ||
+        camPhase === "blackout"
     ) {
+        return;
+    }
+
+    if (camPhase === "dead") {
         let elapsed =
             millis() - camEndingTime;
 
-        let ready =
-            camPhase === "escaped"
-                ? 1500
-                : 3000;
+        if (elapsed < 1800) return;
 
-        if (elapsed < ready) return;
-
-        let b =
-            getCameraMenuButton();
+        let b = getCameraMenuButton();
 
         if (
             insideButton(
@@ -2031,7 +1882,6 @@ function cameraBranchMousePressed(p) {
             )
         ) {
             playButtonSound();
-
             returnCameraToMenu();
         }
 
@@ -2043,17 +1893,13 @@ function cameraBranchMousePressed(p) {
         !camStarting &&
         p
     ) {
-        let v =
-            getCameraView(p);
+        let v = getCameraView(p);
 
         if (
             insideButton(
                 v.x + v.w / 2,
-
                 v.y + v.h * 0.22,
-
                 v.w * 0.8,
-
                 v.h * 0.12
             )
         ) {
@@ -2070,7 +1916,6 @@ function stopCameraTracking() {
     if (camModel && camRunning) {
         try {
             camModel.detectStop();
-
         } catch (error) {
             console.error(error);
         }
@@ -2089,7 +1934,6 @@ function stopCameraTracking() {
     if (camVideo) {
         if (camVideo.elt) {
             camVideo.elt.pause();
-
             camVideo.elt.srcObject = null;
         }
 
@@ -2111,7 +1955,6 @@ function stopCameraBranch() {
     stopCameraTracking();
 
     camTarget = null;
-
     camHints = [];
     camParticles = [];
 
@@ -2129,7 +1972,6 @@ function stopCameraBranch() {
     ) {
         try {
             camDeathSound.stop();
-
         } catch (error) {
             console.error(error);
         }
@@ -2138,7 +1980,6 @@ function stopCameraBranch() {
 
 window.addEventListener(
     "keydown",
-
     event => {
         if (
             !camActive ||
@@ -2177,16 +2018,12 @@ window.addEventListener(
 
 window.addEventListener(
     "pagehide",
-
     stopCameraBranch
 );
 
 phoneBranchHandlers.camera = {
     start: startCameraBranch,
-
     draw: drawCameraScreen,
-
     click: cameraBranchMousePressed,
-
     stop: stopCameraBranch
 };

@@ -1,294 +1,1054 @@
 
-let storyImages = {};
-let storySounds = {};
-let storyPlaying = {};
-
-let storyIndex = 0;
-let storyStartTime = 0;
-let storyFinished = false;
-
-let storyFilter;
-let storyGain;
-let storyAudioReady = false;
-let storyAudioStage = -1;
-
-let storyLookX = 0;
-let storyLookAngle = 0;
-let storyLookRange = 0.18;
-let storyLookSmooth = 0.045;
-
-let storyLookedLeft = false;
-let storyLookedRight = false;
-
-let eyelidBlur = 35;
-let storySway = 3;
-let storyLighting = 65;
-
-let storyImagePaths = {
-    normal: "./assets/image_story/subway_bright.jpg",
-    dark: "./assets/image_story/subway_dark.png"
+let storyImages = {
+    bright: null,
+    dark: null,
+    seatPhone: null
 };
 
 let storySoundPaths = {
-    human: "./assets/music/subway_newyork_human.mp3",
-    tunnel: "./assets/music/subway_tunnel.mp3"
+    passengers: "./assets/music/subway_newyork_human.mp3",
+    ambient: "./assets/music/subway_tunnel.mp3"
 };
 
-let storyScenes = [
-    {
-        duration: 6000,
-        background: "normal",
-        dialogue: "It's been a long day..."
-    },
-    {
-        duration: 5000,
-        background: "normal",
-        dialogue: "Maybe I should get some rest."
-    },
-    {
-        duration: 3000,
-        background: "black",
-        dialogue: ""
-    },
-    {
-        duration: 5000,
-        background: "dark",
-        dialogue: "What was that...?"
-    },
-    {
-        duration: 6000,
-        background: "dark",
-        dialogue: "Where is everyone?"
-    },
-    {
-        duration: 6000,
-        background: "dark",
-        dialogue: "Something isn't right..."
-    }
+let storySounds = {
+    passengers: null,
+    ambient: null
+};
+
+let storyAudioPromise = null;
+let storyAudioReady = false;
+let storyAudioEnabled = false;
+
+let storyStartTime = 0;
+let storySceneStart = 0;
+let storyScene = 0;
+
+let storyLookX = 0;
+let storyLookY = 0;
+
+let storyLookStrengthX = 0.065;
+let storyLookStrengthY = 0.018;
+let storyLookZoom = 1.15;
+
+let storyPhonePickedUp = false;
+let storyPhoneGlow = 0;
+let storyPhoneHover = false;
+
+let storySeatPhoneX = 0.345;
+let storySeatPhoneY = 0.795;
+let storySeatPhoneSize = 0.075;
+
+let storyPhoneGlowSpeed = 2.2;
+let storyPhoneGlowSize = 1.15;
+let storyPhoneGlowStrength = 0.65;
+
+let storyEyelidBlur = 35;
+
+let storyBackgroundLayout = null;
+
+let storySceneDurations = [
+    6000,
+    5000,
+    3000,
+    5000,
+    6000,
+    6000
 ];
 
 function preloadStoryAssets() {
-    for (let name in storyImagePaths) {
-        let path = storyImagePaths[name];
-
-        if (path) {
-            loadImage(
-                path,
-                img => {
-                    storyImages[name] = img;
-                    console.log("Image loaded:", path);
-                },
-                error => {
-                    console.error("Image failed:", path, error);
-                }
-            );
-        }
-    }
-}
-
-function setupStoryAudio() {
-    if (storyAudioReady) return;
-
-    storyFilter = new Tone.Filter(
-        18000,
-        "lowpass"
+    storyImages.bright = loadImage(
+        "./assets/image_story/subway_bright.jpg"
     );
 
-    storyGain = new Tone.Gain(1).toDestination();
+    storyImages.dark = loadImage(
+        "./assets/image_story/subway_dark.png"
+    );
 
-    storyFilter.connect(storyGain);
+    storyImages.seatPhone = loadImage(
+        "./assets/image_story/phone_on_seat.png"
+    );
+}
 
-    for (let name in storySoundPaths) {
-        storySounds[name] = new Tone.Player({
-            url: storySoundPaths[name],
-            loop: true,
-            volume: -12,
-            fadeIn: 1,
-            fadeOut: 1,
-            onerror: console.error
-        }).connect(storyFilter);
-
-        storyPlaying[name] = false;
+function ensureStoryAssets() {
+    if (!storyImages.bright) {
+        storyImages.bright = loadImage(
+            "./assets/image_story/subway_bright.jpg"
+        );
     }
 
-    storyAudioReady = true;
+    if (!storyImages.dark) {
+        storyImages.dark = loadImage(
+            "./assets/image_story/subway_dark.png"
+        );
+    }
+
+    if (!storyImages.seatPhone) {
+        storyImages.seatPhone = loadImage(
+            "./assets/image_story/phone_on_seat.png"
+        );
+    }
 }
 
-function startStory() {
-    setupStoryAudio();
-    stopStoryAudio();
+async function setupStoryAudio() {
+    if (storyAudioReady) return;
 
-    storyIndex = 0;
-    storyStartTime = millis();
-    storyFinished = false;
-    storyAudioStage = -1;
+    if (storyAudioPromise) {
+        return storyAudioPromise;
+    }
 
-    storyLookX = 0;
-    storyLookAngle = 0;
+    storyAudioPromise = (async () => {
+        await Tone.start();
 
-    storyLookedLeft = false;
-    storyLookedRight = false;
+        storySounds.passengers = new Tone.Player({
+            loop: true,
+            volume: -12,
+            fadeIn: 1.5,
+            fadeOut: 1.5
+        }).toDestination();
 
-    storyFilter.frequency.cancelScheduledValues(Tone.now());
-    storyGain.gain.cancelScheduledValues(Tone.now());
+        storySounds.ambient = new Tone.Player({
+            loop: true,
+            volume: -15,
+            fadeIn: 2,
+            fadeOut: 1.5
+        }).toDestination();
 
-    storyFilter.frequency.value = 18000;
-    storyGain.gain.value = 1;
+        await Promise.all([
+            storySounds.passengers.load(
+                storySoundPaths.passengers
+            ),
 
-    gameState = "story";
+            storySounds.ambient.load(
+                storySoundPaths.ambient
+            )
+        ]);
+
+        storyAudioReady = true;
+    })();
+
+    try {
+        await storyAudioPromise;
+
+    } catch (error) {
+        console.error(
+            "Story audio error:",
+            error
+        );
+
+    } finally {
+        storyAudioPromise = null;
+    }
 }
 
-function drawStory() {
-    if (storyFinished) {
-        drawStoryEnd();
+function startStorySound(name) {
+    let sound = storySounds[name];
+
+    if (
+        !storyAudioEnabled ||
+        !sound ||
+        !sound.loaded
+    ) {
         return;
     }
 
-    let scene = storyScenes[storyIndex];
+    if (sound.state !== "started") {
+        sound.start();
+    }
+}
 
-    let elapsed = millis() - storyStartTime;
+function stopStorySound(name) {
+    let sound = storySounds[name];
 
-    let progress = constrain(
-        elapsed / scene.duration,
+    if (
+        sound &&
+        sound.loaded &&
+        sound.state === "started"
+    ) {
+        sound.stop();
+    }
+}
+
+function stopStoryAudio() {
+    storyAudioEnabled = false;
+
+    for (let name in storySounds) {
+        stopStorySound(name);
+    }
+}
+
+function updateStoryAudio() {
+    if (!storyAudioReady) return;
+
+    if (!storyAudioEnabled) return;
+
+    if (
+        gameState === "phone" ||
+        storyScene >= 3
+    ) {
+        stopStorySound("passengers");
+        startStorySound("ambient");
+
+    } else if (storyScene <= 1) {
+        stopStorySound("ambient");
+        startStorySound("passengers");
+
+    } else {
+        stopStorySound("passengers");
+        stopStorySound("ambient");
+    }
+}
+
+function startStory() {
+    stopStoryAudio();
+
+    ensureStoryAssets();
+
+    if (
+        typeof stopMenuMusic === "function"
+    ) {
+        stopMenuMusic();
+    }
+
+    storyScene = 0;
+
+    storyStartTime = millis();
+    storySceneStart = millis();
+
+    storyLookX = 0;
+    storyLookY = 0;
+
+    storyPhonePickedUp = false;
+    storyPhoneGlow = 0;
+    storyPhoneHover = false;
+
+    storyAudioEnabled = true;
+
+    gameState = "story";
+
+    setupStoryAudio().then(() => {
+        if (
+            gameState === "story" ||
+            gameState === "phone"
+        ) {
+            updateStoryAudio();
+        }
+    });
+
+    if (typeof saveGame === "function") {
+        saveGame("story");
+    }
+}
+
+function resumeStory() {
+    ensureStoryAssets();
+
+    storyScene = 6;
+
+    storyStartTime = millis();
+    storySceneStart = millis();
+
+    storyPhonePickedUp = false;
+    storyPhoneGlow = 0;
+
+    storyAudioEnabled = true;
+
+    gameState = "story";
+
+    setupStoryAudio().then(() => {
+        updateStoryAudio();
+    });
+}
+
+function continueStory() {
+    resumeStory();
+}
+
+function updateStoryScene() {
+    if (
+        storyScene >=
+        storySceneDurations.length
+    ) {
+        return;
+    }
+
+    let elapsed =
+        millis() - storySceneStart;
+
+    let duration =
+        storySceneDurations[storyScene];
+
+    if (elapsed >= duration) {
+        storyScene++;
+
+        storySceneStart = millis();
+    }
+}
+
+function getStorySceneProgress() {
+    if (
+        storyScene >=
+        storySceneDurations.length
+    ) {
+        return 1;
+    }
+
+    return constrain(
+        (millis() - storySceneStart) /
+        storySceneDurations[storyScene],
+
+        0,
+        1
+    );
+}
+
+function updateStoryLook() {
+    let targetX = map(
+        mouseX,
+        0,
+        width,
+        width * storyLookStrengthX,
+        -width * storyLookStrengthX
+    );
+
+    let targetY = map(
+        mouseY,
+        0,
+        height,
+        height * storyLookStrengthY,
+        -height * storyLookStrengthY
+    );
+
+    targetX = constrain(
+        targetX,
+        -width * storyLookStrengthX,
+        width * storyLookStrengthX
+    );
+
+    targetY = constrain(
+        targetY,
+        -height * storyLookStrengthY,
+        height * storyLookStrengthY
+    );
+
+    storyLookX = lerp(
+        storyLookX,
+        targetX,
+        0.055
+    );
+
+    storyLookY = lerp(
+        storyLookY,
+        targetY,
+        0.055
+    );
+}
+
+function getStoryImageLayout(
+    img,
+    zoom = 1,
+    offsetX = 0,
+    offsetY = 0
+) {
+    if (
+        !img ||
+        !img.width ||
+        !img.height
+    ) {
+        return null;
+    }
+
+    let scaleValue = max(
+        width / img.width,
+        height / img.height
+    ) * zoom;
+
+    let w =
+        img.width * scaleValue;
+
+    let h =
+        img.height * scaleValue;
+
+    let x =
+        width / 2 -
+        w / 2 +
+        offsetX;
+
+    let y =
+        height / 2 -
+        h / 2 +
+        offsetY;
+
+    return {
+        x,
+        y,
+        w,
+        h
+    };
+}
+
+function drawStoryImage(
+    img,
+    zoom = 1,
+    offsetX = 0,
+    offsetY = 0,
+    opacity = 255
+) {
+    let p = getStoryImageLayout(
+        img,
+        zoom,
+        offsetX,
+        offsetY
+    );
+
+    if (!p) return null;
+
+    push();
+
+    imageMode(CORNER);
+
+    tint(255, opacity);
+
+    image(
+        img,
+        p.x,
+        p.y,
+        p.w,
+        p.h
+    );
+
+    pop();
+
+    return p;
+}
+
+function drawStoryLookBackground() {
+    background(0);
+
+    updateStoryLook();
+
+    storyBackgroundLayout =
+        drawStoryImage(
+            storyImages.dark,
+            storyLookZoom,
+            storyLookX,
+            storyLookY
+        );
+
+    return storyBackgroundLayout;
+}
+
+function drawStoryLighting() {
+    push();
+
+    let ctx = drawingContext;
+
+    ctx.save();
+
+    let flicker =
+        noise(millis() * 0.0015);
+
+    let gradient =
+        ctx.createRadialGradient(
+            width * 0.50 +
+                storyLookX * 0.25,
+
+            height * 0.48 +
+                storyLookY * 0.25,
+
+            min(width, height) * 0.08,
+
+            width * 0.50,
+
+            height * 0.50,
+
+            max(width, height) * 0.65
+        );
+
+    gradient.addColorStop(
+        0,
+        "rgba(0,0,0,0)"
+    );
+
+    gradient.addColorStop(
+        0.45,
+        "rgba(0,0,0,0.10)"
+    );
+
+    gradient.addColorStop(
+        1,
+        "rgba(0,0,0,0.78)"
+    );
+
+    ctx.fillStyle = gradient;
+
+    ctx.fillRect(
+        0,
+        0,
+        width,
+        height
+    );
+
+    ctx.restore();
+
+    rectMode(CORNER);
+
+    noStroke();
+
+    fill(
+        0,
+        8 + flicker * 18
+    );
+
+    rect(
+        0,
+        0,
+        width,
+        height
+    );
+
+    pop();
+}
+
+function drawStoryEyelids(amount) {
+    amount = constrain(
+        amount,
         0,
         1
     );
 
-    let eyeOpen = 1;
-    let blurAmount = 0;
-    let viewDrop = 0;
+    if (amount <= 0) return;
 
-    if (storyIndex === 1) {
-        blurAmount = progress * 8;
-        viewDrop = progress * height * 0.04;
+    let ctx = drawingContext;
 
-        if (progress < 0.3) {
-            eyeOpen = 1 -
-                sin(progress / 0.3 * PI) * 0.7;
+    let lidHeight =
+        height * 0.5 * amount;
 
-        } else if (progress < 0.5) {
-            eyeOpen = 1 -
-                sin((progress - 0.3) / 0.2 * PI) * 0.45;
-
-        } else {
-            eyeOpen = 1 -
-                smoothStory((progress - 0.5) * 2);
-        }
-    }
-
-    if (storyIndex === 2) {
-        eyeOpen = 0;
-    }
-
-    if (storyIndex === 3) {
-        eyeOpen = sin(progress * PI) * 0.38;
-        blurAmount = 6;
-    }
-
-    if (storyIndex === 4) {
-        eyeOpen = smoothStory(progress * 2);
-        blurAmount = (1 - eyeOpen) * 7;
-    }
-
-    let canLook =
-        storyIndex === 5 ||
-        (storyIndex === 4 && eyeOpen >= 1);
-
-    if (canLook) {
-        updateStoryLook();
-    }
-
-    drawStoryBackground(
-        scene.background,
-        blurAmount,
-        viewDrop,
-        storyIndex >= 4
-    );
-
-    if (storyIndex >= 4) {
-        drawStoryLighting();
-    }
-
-    drawStoryEyelids(eyeOpen);
-
-    if (eyeOpen > 0.3) {
-        drawStoryDialogue(
-            scene.dialogue,
-            elapsed,
-            eyeOpen
-        );
-    }
-
-    updateStoryAudio();
-
-    if (elapsed >= scene.duration) {
-        nextStoryScene();
-    }
-}
-
-function smoothStory(value) {
-    value = constrain(value, 0, 1);
-
-    return value * value * (3 - 2 * value);
-}
-
-function drawStoryBackground(
-    type,
-    blurAmount = 0,
-    viewDrop = 0,
-    lookAround = false
-) {
-    background(0);
-
-    if (type === "black") return;
-
-    let img = storyImages[type];
-
-    if (!img || !img.width || !img.height) {
-        return;
-    }
-
-    let extraWidth = lookAround
-        ? 1 + storyLookRange * 2 + 0.12
-        : 1.15;
-
-    let ratio = max(
-        width * extraWidth / img.width,
-        height * 1.18 / img.height
-    );
-
-    let swayX =
-        sin(millis() * 0.002) * storySway;
-
-    let swayY =
-        sin(millis() * 0.004) * storySway * 0.5;
+    let blur =
+        storyEyelidBlur;
 
     push();
 
-    translate(
-        width / 2 + swayX +
-        (lookAround ? storyLookX : 0),
+    ctx.save();
 
-        height / 2 + swayY - viewDrop
+    let topGradient =
+        ctx.createLinearGradient(
+            0,
+            max(0, lidHeight - blur),
+            0,
+            lidHeight + blur
+        );
+
+    topGradient.addColorStop(
+        0,
+        "rgba(0,0,0,1)"
     );
 
-    if (lookAround) {
-        rotate(storyLookAngle);
+    topGradient.addColorStop(
+        1,
+        "rgba(0,0,0,0)"
+    );
+
+    ctx.fillStyle =
+        topGradient;
+
+    ctx.fillRect(
+        0,
+        0,
+        width,
+        lidHeight + blur
+    );
+
+    let bottomGradient =
+        ctx.createLinearGradient(
+            0,
+            height - lidHeight - blur,
+            0,
+            height - lidHeight + blur
+        );
+
+    bottomGradient.addColorStop(
+        0,
+        "rgba(0,0,0,0)"
+    );
+
+    bottomGradient.addColorStop(
+        1,
+        "rgba(0,0,0,1)"
+    );
+
+    ctx.fillStyle =
+        bottomGradient;
+
+    ctx.fillRect(
+        0,
+        height - lidHeight - blur,
+        width,
+        lidHeight + blur
+    );
+
+    ctx.restore();
+
+    if (amount > 0.98) {
+        noStroke();
+
+        rectMode(CORNER);
+
+        fill(0);
+
+        rect(
+            0,
+            0,
+            width,
+            height
+        );
     }
+
+    pop();
+}
+
+function drawStoryText(
+    content,
+    y,
+    size = 24,
+    opacity = 230
+) {
+    push();
+
+    textFont(bodyFont);
+
+    textStyle(NORMAL);
+
+    textAlign(CENTER, CENTER);
+
+    textSize(size);
+
+    noStroke();
+
+    fill(
+        235,
+        opacity
+    );
+
+    drawingContext.shadowColor =
+        "rgba(0,0,0,0.8)";
+
+    drawingContext.shadowBlur = 6;
+
+    text(
+        content,
+        width / 2,
+        y
+    );
+
+    pop();
+}
+
+function getStoryTextOpacity(
+    progress,
+    fadeIn = 0.16,
+    fadeOut = 0.18
+) {
+    let alpha = 255;
+
+    if (progress < fadeIn) {
+        alpha = map(
+            progress,
+            0,
+            fadeIn,
+            0,
+            255
+        );
+    }
+
+    if (progress > 1 - fadeOut) {
+        alpha = map(
+            progress,
+            1 - fadeOut,
+            1,
+            255,
+            0
+        );
+    }
+
+    return constrain(
+        alpha,
+        0,
+        255
+    );
+}
+
+function drawStory() {
+    updateStoryScene();
+    updateStoryAudio();
+
+    background(0);
+
+    let progress =
+        getStorySceneProgress();
+
+    let alpha =
+        getStoryTextOpacity(progress);
+
+    if (storyScene === 0) {
+        drawStoryImage(
+            storyImages.bright,
+            1.04
+        );
+
+        drawStoryText(
+            "Another long day...",
+
+            height * 0.78,
+
+            min(width * 0.020, 28),
+
+            alpha
+        );
+
+    } else if (storyScene === 1) {
+        drawStoryImage(
+            storyImages.bright,
+            1.045
+        );
+
+        let blink = pow(
+            progress,
+            1.8
+        );
+
+        drawStoryEyelids(blink);
+
+        drawStoryText(
+            "I'm so tired...",
+
+            height * 0.74,
+
+            min(width * 0.018, 26),
+
+            alpha
+        );
+
+    } else if (storyScene === 2) {
+        background(0);
+
+    } else if (storyScene === 3) {
+        drawStoryImage(
+            storyImages.dark,
+            1.06
+        );
+
+        drawStoryLighting();
+
+        let blink =
+            1 - sin(progress * PI);
+
+        drawStoryEyelids(
+            blink
+        );
+
+        drawStoryText(
+            "What was that?",
+
+            height * 0.74,
+
+            min(width * 0.018, 26),
+
+            alpha
+        );
+
+    } else if (storyScene === 4) {
+        drawStoryImage(
+            storyImages.dark,
+            1.065
+        );
+
+        drawStoryLighting();
+
+        let eyeOpen =
+            constrain(
+                1 - progress * 2.5,
+                0,
+                1
+            );
+
+        drawStoryEyelids(
+            eyeOpen
+        );
+
+        drawStoryText(
+            "Where is everyone?",
+
+            height * 0.74,
+
+            min(width * 0.018, 26),
+
+            alpha
+        );
+
+    } else if (storyScene === 5) {
+        drawStoryLookBackground();
+
+        drawStoryLighting();
+
+        drawStoryText(
+            "Something isn't right...",
+
+            height * 0.71,
+
+            min(width * 0.018, 28),
+
+            alpha
+        );
+
+    } else {
+        drawStoryFindPhone();
+    }
+}
+
+function getSeatPhoneLayout() {
+    let bg =
+        storyBackgroundLayout;
+
+    if (!bg) {
+        bg = getStoryImageLayout(
+            storyImages.dark,
+
+            storyLookZoom,
+
+            storyLookX,
+
+            storyLookY
+        );
+    }
+
+    if (!bg) return null;
+
+    let img =
+        storyImages.seatPhone;
+
+    if (
+        !img ||
+        !img.width ||
+        !img.height
+    ) {
+        return null;
+    }
+
+    let w =
+        bg.w * storySeatPhoneSize;
+
+    let h =
+        w * img.height / img.width;
+
+    return {
+        x:
+            bg.x +
+            bg.w * storySeatPhoneX,
+
+        y:
+            bg.y +
+            bg.h * storySeatPhoneY,
+
+        w,
+        h
+    };
+}
+
+function isSeatPhoneHovered(p) {
+    if (
+        !p ||
+        storyPhonePickedUp
+    ) {
+        return false;
+    }
+
+    return (
+        mouseX >= p.x - p.w * 0.65 &&
+
+        mouseX <= p.x + p.w * 0.65 &&
+
+        mouseY >= p.y - p.h * 0.85 &&
+
+        mouseY <= p.y + p.h * 0.85
+    );
+}
+
+function drawSeatPhoneGlow(p) {
+    let time =
+        millis() / 1000;
+
+    let pulse =
+        (sin(
+            time * storyPhoneGlowSpeed
+        ) + 1) / 2;
+
+    let irregular =
+        noise(time * 2.8);
+
+    let strength =
+        0.12 +
+        pulse * 0.36 +
+        irregular * 0.12;
+
+    if (storyPhoneHover) {
+        strength = 0.95;
+    }
+
+    storyPhoneGlow = lerp(
+        storyPhoneGlow,
+        strength,
+        0.07
+    );
+
+    let ctx =
+        drawingContext;
+
+    let radius =
+        p.w * storyPhoneGlowSize;
+
+    push();
+
+    ctx.save();
+
+    ctx.translate(
+        p.x,
+        p.y
+    );
+
+    ctx.scale(
+        1,
+        0.38
+    );
+
+    let gradient =
+        ctx.createRadialGradient(
+            0,
+            0,
+            0,
+
+            0,
+            0,
+            radius
+        );
+
+    gradient.addColorStop(
+        0,
+
+        `rgba(235,235,235,${storyPhoneGlow * storyPhoneGlowStrength})`
+    );
+
+    gradient.addColorStop(
+        0.30,
+
+        `rgba(225,225,225,${storyPhoneGlow * 0.18})`
+    );
+
+    gradient.addColorStop(
+        0.65,
+
+        `rgba(220,220,220,${storyPhoneGlow * 0.055})`
+    );
+
+    gradient.addColorStop(
+        1,
+
+        "rgba(220,220,220,0)"
+    );
+
+    ctx.globalCompositeOperation =
+        "screen";
+
+    ctx.fillStyle =
+        gradient;
+
+    ctx.fillRect(
+        -radius,
+        -radius,
+        radius * 2,
+        radius * 2
+    );
+
+    ctx.restore();
+
+    pop();
+}
+
+function drawSeatPhone() {
+    if (storyPhonePickedUp) {
+        return;
+    }
+
+    let p =
+        getSeatPhoneLayout();
+
+    if (!p) return;
+
+    storyPhoneHover =
+        isSeatPhoneHovered(p);
+
+    if (storyPhoneHover) {
+        cursor(HAND);
+    }
+
+    drawSeatPhoneGlow(p);
+
+    let pulse =
+        (
+            sin(
+                millis() * 0.0022
+            ) + 1
+        ) / 2;
+
+    push();
 
     imageMode(CENTER);
 
-    drawingContext.save();
-
-    drawingContext.filter =
-        `blur(${blurAmount}px)`;
+    tint(
+        255,
+        220 + pulse * 35
+    );
 
     image(
-        img,
-        0,
-        0,
-        img.width * ratio,
-        img.height * ratio
+        storyImages.seatPhone,
+
+        p.x,
+        p.y,
+
+        p.w,
+        p.h
+    );
+
+    pop();
+
+    push();
+
+    drawingContext.save();
+
+    drawingContext.globalCompositeOperation =
+        "screen";
+
+    drawingContext.shadowColor =
+        "rgba(235,235,235,0.8)";
+
+    drawingContext.shadowBlur =
+        6 +
+        storyPhoneGlow * 18;
+
+    imageMode(CENTER);
+
+    tint(
+        255,
+        storyPhoneGlow * 100
+    );
+
+    image(
+        storyImages.seatPhone,
+
+        p.x,
+        p.y,
+
+        p.w,
+        p.h
     );
 
     drawingContext.restore();
@@ -296,399 +1056,127 @@ function drawStoryBackground(
     pop();
 }
 
-function drawStoryEyelids(eyeOpen) {
-    eyeOpen = constrain(eyeOpen, 0, 1);
-
-    if (eyeOpen >= 0.999) return;
-
-    if (eyeOpen <= 0.001) {
-        background(0);
-        return;
-    }
-
-    let ctx = drawingContext;
-
-    let blur = eyelidBlur * height / 1080;
-    let padding = blur * 5;
-
-    let opening = height * 0.5 * eyeOpen;
-
-    let curve = min(
-        opening * 0.65,
-        sin(eyeOpen * PI) * height * 0.13
-    );
-
-    let topY = height / 2 - opening;
-    let bottomY = height / 2 + opening;
-
-    ctx.save();
-
-    ctx.fillStyle = "black";
-    ctx.filter = `blur(${blur}px)`;
-
-    ctx.globalAlpha = constrain(
-        (1 - eyeOpen) * 8,
-        0,
-        1
-    );
-
-    ctx.beginPath();
-
-    ctx.moveTo(-padding, -padding);
-    ctx.lineTo(width + padding, -padding);
-
-    ctx.lineTo(
-        width + padding,
-        topY + curve
-    );
-
-    ctx.quadraticCurveTo(
-        width / 2,
-        topY - curve,
-        -padding,
-        topY + curve
-    );
-
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.beginPath();
-
-    ctx.moveTo(-padding, height + padding);
-
-    ctx.lineTo(
-        width + padding,
-        height + padding
-    );
-
-    ctx.lineTo(
-        width + padding,
-        bottomY - curve
-    );
-
-    ctx.quadraticCurveTo(
-        width / 2,
-        bottomY + curve,
-        -padding,
-        bottomY - curve
-    );
-
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.restore();
-
-    if (eyeOpen < 0.12) {
-        push();
-
-        rectMode(CORNER);
-        noStroke();
-
-        fill(
-            0,
-            map(eyeOpen, 0, 0.12, 255, 0)
-        );
-
-        rect(0, 0, width, height);
-
-        pop();
-    }
-}
-
-function drawStoryLighting() {
-    push();
-
-    rectMode(CORNER);
-    noStroke();
-
-    let darkness = map(
-        noise(millis() * 0.001),
-        0,
-        1,
-        0,
-        storyLighting
-    );
-
-    fill(0, darkness);
-    rect(0, 0, width, height);
-
-    pop();
-}
-
-function drawStoryDialogue(
-    dialogue,
-    elapsed,
-    eyeOpen = 1
-) {
-    if (!dialogue) return;
-
-    let visibleText = dialogue.substring(
-        0,
-        floor(elapsed / 55)
-    );
-
-    let alpha = constrain(
-        map(eyeOpen, 0.3, 0.8, 0, 255),
-        0,
-        255
-    );
-
-    push();
-
-    textFont(bodyFont);
-    textAlign(CENTER, CENTER);
-
-    textSize(
-        min(width * 0.035, 30)
-    );
-
-    drawingContext.shadowColor = "black";
-    drawingContext.shadowBlur = 12;
-
-    noStroke();
-    fill(235, alpha);
-
-    text(
-        visibleText,
-        width / 2,
-        height * 0.82
-    );
-
-    pop();
-}
-
-function updateStoryAudio() {
-    if (
-        !storyAudioReady ||
-        Tone.context.state !== "running"
-    ) {
-        return;
-    }
-
-    if (storyAudioStage !== storyIndex) {
-        storyAudioStage = storyIndex;
-
-        let filterValues = [
-            18000,
-            650,
-            250,
-            2500,
-            10000,
-            12000
-        ];
-
-        let gainValues = [
-            1,
-            0.05,
-            0,
-            0.45,
-            0.8,
-            1
-        ];
-
-        let fadeTimes = [
-            0.5,
-            4,
-            0.8,
-            2,
-            2,
-            2
-        ];
-
-        storyFilter.frequency.rampTo(
-            filterValues[storyIndex],
-            fadeTimes[storyIndex]
-        );
-
-        storyGain.gain.rampTo(
-            gainValues[storyIndex],
-            fadeTimes[storyIndex]
-        );
-    }
-
-    setStoryLoop(
-        "human",
-        storyIndex <= 1
-    );
-
-    setStoryLoop(
-        "tunnel",
-        storyIndex >= 3
-    );
-}
-
-function setStoryLoop(name, shouldPlay) {
-    let player = storySounds[name];
-
-    if (!player || !player.loaded) return;
-
-    if (shouldPlay && !storyPlaying[name]) {
-        player.start();
-        storyPlaying[name] = true;
-    }
-
-    if (!shouldPlay && storyPlaying[name]) {
-        player.stop();
-        storyPlaying[name] = false;
-    }
-}
-
-function stopStoryAudio() {
-    for (let name in storySounds) {
-        setStoryLoop(name, false);
-    }
-}
-
-function nextStoryScene() {
-    if (storyIndex < storyScenes.length - 1) {
-        storyIndex++;
-        storyStartTime = millis();
-
-    } else {
-        storyFinished = true;
-    }
-}
-
-function updateStoryLook() {
-    let mousePosition = constrain(
-        mouseX / width,
-        0,
-        1
-    );
-
-    let target = map(
-        mousePosition,
-        0,
-        1,
-        width * storyLookRange,
-        -width * storyLookRange
-    );
-
-    let smoothAmount = 1 - pow(
-        1 - storyLookSmooth,
-        min(deltaTime, 100) / 16.67
-    );
-
-    storyLookX = lerp(
-        storyLookX,
-        target,
-        smoothAmount
-    );
-
-    storyLookAngle = map(
-        storyLookX,
-        -width * storyLookRange,
-        width * storyLookRange,
-        0.015,
-        -0.015
-    );
-
-    if (storyLookX > width * 0.10) {
-        storyLookedLeft = true;
-    }
-
-    if (storyLookX < -width * 0.10) {
-        storyLookedRight = true;
-    }
-}
-
-function drawStoryLookBackground() {
-    drawStoryBackground(
-        "dark",
-        0,
-        0,
-        true
-    );
-}
-
-function drawStoryEnd() {
-    updateStoryLook();
-
+function drawStoryFindPhone() {
     drawStoryLookBackground();
+
     drawStoryLighting();
-    updateStoryAudio();
 
-    let lookedAround =
-        storyLookedLeft &&
-        storyLookedRight;
+    drawSeatPhone();
 
-    push();
+    let elapsed =
+        millis() - storySceneStart;
 
-    noStroke();
-    fill(235);
+    let alpha =
+        constrain(
+            elapsed / 1200,
+            0,
+            1
+        ) * 235;
 
-    textFont(bodyFont);
-    textAlign(CENTER, CENTER);
+    drawStoryText(
+        "Something isn't right...",
 
-    textSize(
-        min(width * 0.04, 28)
+        height * 0.71,
+
+        min(width * 0.018, 28),
+
+        alpha
     );
 
-    drawingContext.shadowColor = "black";
-    drawingContext.shadowBlur = 12;
+    drawStoryText(
+        "Where's my phone?",
 
-    if (!lookedAround) {
-        text(
-            "Where is everyone...?",
-            width / 2,
-            height * 0.78
-        );
+        height * 0.77,
 
-        fill(180);
-        textSize(18);
+        min(width * 0.015, 23),
 
-        text(
-            "Move your mouse to look around",
-            width / 2,
-            height * 0.92
-        );
+        alpha * 0.85
+    );
+}
 
-    } else {
-        text(
-            "Something isn't right...",
-            width / 2,
-            height * 0.71
-        );
+function pickUpStoryPhone() {
+    if (storyPhonePickedUp) return;
 
-        textSize(24);
+    storyPhonePickedUp = true;
 
-        text(
-            "I need to find my phone.",
-            width / 2,
-            height * 0.77
-        );
+    storyPhoneHover = false;
+
+    if (
+        typeof playButtonSound === "function"
+    ) {
+        playButtonSound();
     }
 
-    pop();
+    if (
+        typeof startPhone === "function"
+    ) {
+        startPhone();
+    }
 
-    if (lookedAround) {
-        drawButton(
-            "TAKE OUT PHONE",
-            width / 2,
-            height * 0.88,
-            min(320, width * 0.85),
-            50
-        );
+    if (
+        typeof saveGame === "function"
+    ) {
+        saveGame("phone");
     }
 }
 
 function storyMousePressed() {
-    if (!storyFinished) return;
-
-    if (!storyLookedLeft || !storyLookedRight) {
+    if (gameState !== "story") {
         return;
     }
 
     if (
-        insideButton(
-            width / 2,
-            height * 0.88,
-            min(320, width * 0.85),
-            50
-        )
+        storyScene <
+        storySceneDurations.length
     ) {
-        playButtonSound();
-        startPhone();
-        saveGame("phone");
+        return;
+    }
+
+    let p =
+        getSeatPhoneLayout();
+
+    if (
+        isSeatPhoneHovered(p)
+    ) {
+        pickUpStoryPhone();
     }
 }
+
+function storyMouseMoved() {
+    if (
+        gameState !== "story" ||
+        storyScene < 6
+    ) {
+        return;
+    }
+
+    let p =
+        getSeatPhoneLayout();
+
+    if (
+        isSeatPhoneHovered(p)
+    ) {
+        cursor(HAND);
+
+    } else {
+        cursor(ARROW);
+    }
+}
+
+function skipStory() {
+    storyScene = 6;
+
+    storySceneStart = millis();
+
+    storyPhonePickedUp = false;
+
+    storyAudioEnabled = true;
+
+    updateStoryAudio();
+}
+
+window.addEventListener(
+    "pagehide",
+
+    stopStoryAudio
+);
