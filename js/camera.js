@@ -59,8 +59,12 @@ let camNextHintTime = 0;
 let camLastHint = "";
 
 let camMelodyClueFound = false;
-
 let camSuccessDuration = 6000;
+
+let camGrowlNearEndPlayed = false;
+let camGrowlMinVolume = -18;
+let camGrowlMaxVolume = -5;
+let camGrowlNearEndIndex = 11;
 
 let camHintWords = [
     "Follow the sound",
@@ -187,7 +191,13 @@ function startCameraBranch() {
     camLastHint = "";
     camNextHintTime = millis() + 1000;
 
+    camGrowlNearEndPlayed = false;
+
     loadCameraAssets();
+
+    resetMonsterGrowl();
+
+    setupMonsterGrowl().catch(console.error);
 
     setupCameraAudio().catch(console.error);
 
@@ -263,10 +273,13 @@ async function enableCameraTracking() {
         await capture.elt.play();
 
         await new Promise((resolve, reject) => {
-            let start = performance.now();
+            let started = performance.now();
 
             function checkVideo() {
-                if (!camActive || session !== camSession) {
+                if (
+                    !camActive ||
+                    session !== camSession
+                ) {
                     reject(new Error("CAMERA CANCELLED"));
                     return;
                 }
@@ -279,11 +292,14 @@ async function enableCameraTracking() {
                         capture.elt.videoWidth,
                         capture.elt.videoHeight
                     );
+
                     resolve();
                     return;
                 }
 
-                if (performance.now() - start > 15000) {
+                if (
+                    performance.now() - started > 15000
+                ) {
                     reject(new Error("CAMERA TIMEOUT"));
                     return;
                 }
@@ -294,11 +310,12 @@ async function enableCameraTracking() {
             checkVideo();
         });
 
-        if (!camActive || session !== camSession) {
+        if (
+            !camActive ||
+            session !== camSession
+        ) {
             return;
         }
-
-        camStatus = "CONNECTING...";
 
         if (typeof ml5 === "undefined") {
             throw new Error("ML5 NOT LOADED");
@@ -308,7 +325,9 @@ async function enableCameraTracking() {
             camModelPromise = new Promise(
                 (resolve, reject) => {
                     let timeout = setTimeout(() => {
-                        reject(new Error("HAND MODEL TIMEOUT"));
+                        reject(
+                            new Error("HAND MODEL TIMEOUT")
+                        );
                     }, 30000);
 
                     function finish(model) {
@@ -339,6 +358,7 @@ async function enableCameraTracking() {
                                 }
                             );
                         }
+
                     } catch (error) {
                         clearTimeout(timeout);
                         reject(error);
@@ -352,7 +372,10 @@ async function enableCameraTracking() {
 
         camModel = await camModelPromise;
 
-        if (!camActive || session !== camSession) {
+        if (
+            !camActive ||
+            session !== camSession
+        ) {
             return;
         }
 
@@ -381,28 +404,28 @@ async function enableCameraTracking() {
     } catch (error) {
         console.error(error);
 
-        if (stream) {
-            stream.getTracks().forEach(
-                track => track.stop()
-            );
-        }
-
-        if (capture?.elt) {
-            capture.elt.pause();
-            capture.elt.srcObject = null;
-            capture.remove();
-        }
-
         if (session === camSession) {
-            camVideo = null;
-            camStream = null;
-            camRunning = false;
+            stopCameraTracking();
+
             camPhase = "error";
 
             camStatus =
                 error.name === "NotAllowedError"
                     ? "CAMERA ACCESS DENIED"
                     : "CAMERA UNAVAILABLE";
+
+        } else {
+            if (stream) {
+                stream.getTracks().forEach(
+                    track => track.stop()
+                );
+            }
+
+            if (capture?.elt) {
+                capture.elt.pause();
+                capture.elt.srcObject = null;
+                capture.remove();
+            }
         }
 
     } finally {
@@ -413,9 +436,7 @@ async function enableCameraTracking() {
 }
 
 function cameraGotHands(hands) {
-    if (!camActive || !hands.length) {
-        return;
-    }
+    if (!camActive || !hands.length) return;
 
     let point = hands[0].keypoints?.[8];
 
@@ -659,6 +680,35 @@ function checkCameraTarget(v) {
     }
 }
 
+function playCameraMonsterGrowl() {
+    if (camPhase !== "playing") return;
+
+    let danger = constrain(
+        camDanger / 100,
+        0,
+        1
+    );
+
+    let volume = lerp(
+        camGrowlMinVolume,
+        camGrowlMaxVolume,
+        danger
+    );
+
+    let playbackRate = lerp(
+        1,
+        0.75,
+        danger
+    );
+
+    playMonsterGrowl(
+        "camera",
+        volume,
+        playbackRate,
+        false
+    );
+}
+
 function hitCameraTarget(v) {
     if (
         !camTarget ||
@@ -685,6 +735,22 @@ function hitCameraTarget(v) {
 
     camNoteIndex++;
     camTarget = null;
+
+    if (
+        camNoteIndex >= camGrowlNearEndIndex &&
+        camNoteIndex < camMelody.length &&
+        !camGrowlNearEndPlayed
+    ) {
+        camGrowlNearEndPlayed = true;
+
+        playMonsterGrowl(
+            "camera",
+            -7,
+            0.85,
+            false,
+            true
+        );
+    }
 
     let delay = index % 7 === 6
         ? 650
@@ -713,7 +779,10 @@ function missCameraTarget() {
 
     if (camDanger >= 100) {
         startCameraDeath();
+        return;
     }
+
+    playCameraMonsterGrowl();
 }
 
 function playCameraNote(index) {
@@ -832,7 +901,8 @@ function updateCameraBranch(v) {
     if (
         camPhase === "loading" &&
         camRunning &&
-        performance.now() - camLastDetection > 12000
+        performance.now() -
+        camLastDetection > 12000
     ) {
         stopCameraTracking();
 
@@ -877,6 +947,22 @@ function updateCameraBranch(v) {
         }
 
         checkCameraTarget(v);
+
+        if (
+            camPhase === "playing" &&
+            camDanger > 70
+        ) {
+            let volume = lerp(
+                camGrowlMinVolume,
+                camGrowlMaxVolume,
+                camDanger / 100
+            );
+
+            updateMonsterGrowlVolume(
+                "camera",
+                volume
+            );
+        }
     }
 
     if (camPhase === "success") {
@@ -886,7 +972,9 @@ function updateCameraBranch(v) {
             0.04
         );
 
-        if (millis() - camEndingTime >= 2200) {
+        if (
+            millis() - camEndingTime >= 2200
+        ) {
             camPhase = "clue";
             camEndingTime = millis();
         }
@@ -932,7 +1020,13 @@ function drawCameraLandscape() {
     rectMode(CORNER);
     noStroke();
     fill(0, 110);
-    rect(0, 0, width, height);
+
+    rect(
+        0,
+        0,
+        width,
+        height
+    );
 
     pop();
 
@@ -947,6 +1041,7 @@ function drawCameraLandscape() {
     );
 
     rotate(HALF_PI);
+
     imageMode(CENTER);
 
     image(
@@ -1575,6 +1670,8 @@ function startCameraDeath() {
     camHints = [];
     camParticles = [];
 
+    stopMonsterGrowl("camera");
+
     stopCameraTracking();
 
     if (camSynth) {
@@ -1604,6 +1701,8 @@ function startCameraSuccess() {
     camHints = [];
 
     camMelodyClueFound = true;
+
+    stopMonsterGrowl("camera");
 
     stopCameraTracking();
 
@@ -1682,7 +1781,8 @@ function drawCameraClueScene() {
     );
 
     let fadeOut = constrain(
-        (camSuccessDuration - elapsed) / 1200,
+        (camSuccessDuration - elapsed) /
+        1200,
         0,
         1
     );
@@ -1727,23 +1827,33 @@ function returnCameraToSubway() {
         skipStory();
     }
 
-    if (typeof storyPhonePickedUp !== "undefined") {
+    if (
+        typeof storyPhonePickedUp !== "undefined"
+    ) {
         storyPhonePickedUp = false;
     }
 
-    if (typeof storyPhoneGlow !== "undefined") {
+    if (
+        typeof storyPhoneGlow !== "undefined"
+    ) {
         storyPhoneGlow = 0;
     }
 
-    if (typeof storyPhoneHover !== "undefined") {
+    if (
+        typeof storyPhoneHover !== "undefined"
+    ) {
         storyPhoneHover = false;
     }
 
-    if (typeof storySceneStart !== "undefined") {
+    if (
+        typeof storySceneStart !== "undefined"
+    ) {
         storySceneStart = millis();
     }
 
-    if (typeof updateStoryAudio === "function") {
+    if (
+        typeof updateStoryAudio === "function"
+    ) {
         updateStoryAudio();
     }
 
@@ -1751,12 +1861,9 @@ function returnCameraToSubway() {
 }
 
 function drawCameraEnding() {
-    if (camPhase === "blackout") {
-        background(0);
-        return;
-    }
-
     background(0);
+
+    if (camPhase === "blackout") return;
 
     let elapsed =
         millis() - camEndingTime;
@@ -1904,7 +2011,6 @@ function cameraBranchMousePressed(p) {
             )
         ) {
             camPhase = "loading";
-
             enableCameraTracking();
         }
     }
@@ -1942,7 +2048,6 @@ function stopCameraTracking() {
 
     camVideo = null;
     camStream = null;
-
     camFinger = null;
 
     camRunning = false;
@@ -1951,6 +2056,8 @@ function stopCameraTracking() {
 
 function stopCameraBranch() {
     camActive = false;
+
+    stopMonsterGrowl("camera");
 
     stopCameraTracking();
 
