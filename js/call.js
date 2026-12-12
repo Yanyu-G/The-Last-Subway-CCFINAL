@@ -1726,3 +1726,19 @@ phoneBranchHandlers.call = {
     click: callBranchMousePressed,
     stop: stopCallBranch
 };
+function isCallLocked() {
+    return (
+        callActive &&
+        callPhase !== "idle"
+    );
+}
+
+function isCallEnding() {
+    return (
+        callActive &&
+        (
+            callPhase === "blackout" ||
+            callPhase === "dead"
+        )
+    );
+}

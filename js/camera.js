@@ -1079,6 +1079,7 @@ function drawCameraLandscape() {
     }
 }
 
+
 function drawCameraScreen(p) {
     let v = getCameraView(p);
 
@@ -1092,16 +1093,16 @@ function drawCameraScreen(p) {
         drawCameraProgress(v);
     }
 
-    drawCameraStatus(v);
-
     if (
         camPhase === "loading" ||
         camPhase === "error"
     ) {
         drawCameraConnection(v);
     }
+
     drawCameraBatteryStatus(v);
 }
+
 
 function drawCameraBackground(v) {
     push();
@@ -1832,47 +1833,21 @@ function drawCameraClueScene() {
     }
 }
 
+
 function returnCameraToSubway() {
+    stopMonsterGrowl("camera");
+
     closePhoneApp();
 
-    gameState = "story";
+    gameState = "phone";
 
-    if (typeof skipStory === "function") {
-        skipStory();
-    }
-
-    if (
-        typeof storyPhonePickedUp !== "undefined"
-    ) {
-        storyPhonePickedUp = false;
-    }
-
-    if (
-        typeof storyPhoneGlow !== "undefined"
-    ) {
-        storyPhoneGlow = 0;
-    }
-
-    if (
-        typeof storyPhoneHover !== "undefined"
-    ) {
-        storyPhoneHover = false;
-    }
-
-    if (
-        typeof storySceneStart !== "undefined"
-    ) {
-        storySceneStart = millis();
-    }
-
-    if (
-        typeof updateStoryAudio === "function"
-    ) {
+    if (typeof updateStoryAudio === "function") {
         updateStoryAudio();
     }
 
     cursor(ARROW);
 }
+
 
 function drawCameraEnding() {
     background(0);
@@ -2101,6 +2076,7 @@ function stopCameraBranch() {
     }
 }
 
+
 window.addEventListener(
     "keydown",
     event => {
@@ -2110,6 +2086,12 @@ window.addEventListener(
             phonePage !== "camera" ||
             event.repeat
         ) {
+            return;
+        }
+
+        if (event.code === "Escape") {
+            event.preventDefault();
+
             return;
         }
 
@@ -2132,10 +2114,6 @@ window.addEventListener(
                 startCameraGame();
             }
         }
-
-        if (event.code === "Escape") {
-            returnCameraToMenu();
-        }
     }
 );
 
@@ -2146,8 +2124,11 @@ window.addEventListener(
 
 phoneBranchHandlers.camera = {
     start: startCameraBranch,
+
     draw: drawCameraScreen,
+
     click: cameraBranchMousePressed,
+
     stop: stopCameraBranch
 };
 
@@ -2206,9 +2187,11 @@ function drawCameraBatteryStatus(v) {
     );
 
     let bx = v.x + v.w * 0.94;
+
     let by = v.y + v.h * 0.045;
 
     let bw = v.w * 0.035;
+
     let bh = v.h * 0.028;
 
     rectMode(CORNER);
@@ -2225,9 +2208,13 @@ function drawCameraBatteryStatus(v) {
 
     rect(
         bx,
+
         by - bh / 2,
+
         bw,
+
         bh,
+
         2
     );
 
@@ -2241,8 +2228,11 @@ function drawCameraBatteryStatus(v) {
 
     rect(
         bx + bw,
+
         by - bh * 0.2,
+
         bw * 0.10,
+
         bh * 0.4
     );
 

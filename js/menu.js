@@ -13,6 +13,13 @@ let menuMusic;
 let buttonSound;
 let menuMusicPlaying = false;
 
+let gameDeathSound;
+let gameDeathTime = 0;
+let gameDeathReason = "";
+
+let gameDeathBlackoutDuration = 1500;
+let gameDeathTextDuration = 2000;
+
 let menuButtons = [
     "NEW GAME",
     "CONTINUE",
@@ -30,10 +37,10 @@ function setup() {
         document.fonts.load('150px "Boredom"'),
         document.fonts.load('32px "Corose"')
     ])
-    .catch(console.error)
-    .finally(() => {
-        fontReady = true;
-    });
+        .catch(console.error)
+        .finally(() => {
+            fontReady = true;
+        });
 
     loadGameImage(
         "./assets/image_menu/subway.png",
@@ -58,6 +65,13 @@ function setup() {
         onerror: console.error
     }).toDestination();
 
+    gameDeathSound = new Tone.Player({
+        url: "./assets/music/death.mp3",
+        loop: false,
+        volume: -4,
+        onerror: console.error
+    }).toDestination();
+
     setupStoryAudio();
 
     document.addEventListener(
@@ -76,18 +90,42 @@ function setup() {
 function loadGameImage(path, callback) {
     loadImage(
         path,
+
         img => {
-            console.log("Image loaded:", path);
+            console.log(
+                "Image loaded:",
+                path
+            );
+
             callback(img);
         },
+
         error => {
-            console.error("Image failed:", path, error);
+            console.error(
+                "Image failed:",
+                path,
+                error
+            );
         }
     );
 }
 
 function draw() {
     background(0);
+
+    updateBatterySystem();
+
+    if (
+        gameState === "phone" ||
+        gameState === "story"
+    ) {
+        if (
+            isBatteryEmpty() &&
+            !isBranchDeathActive()
+        ) {
+            startBatteryGameOver();
+        }
+    }
 
     updateMenuMusic();
 
@@ -118,6 +156,17 @@ function draw() {
         case "phone":
             drawPhone();
             break;
+
+        case "gameOver":
+            drawGameOver();
+            break;
+    }
+
+    if (
+        gameState === "phone" &&
+        !isBranchDeathActive()
+    ) {
+        drawBatteryWarning();
     }
 }
 
@@ -165,7 +214,11 @@ function drawMenu() {
         min(360, width * 0.75)
     );
 
-    for (let i = 0; i < menuButtons.length; i++) {
+    for (
+        let i = 0;
+        i < menuButtons.length;
+        i++
+    ) {
         let b = getMenuButton(i);
 
         drawButton(
@@ -464,6 +517,28 @@ function mousePressed() {
 
     if (!fontReady) return;
 
+    if (gameState === "gameOver") {
+        gameOverMousePressed();
+
+        return;
+    }
+
+    if (
+        gameState === "phone" ||
+        gameState === "story"
+    ) {
+        updateBatterySystem();
+
+        if (
+            isBatteryEmpty() &&
+            !isBranchDeathActive()
+        ) {
+            startBatteryGameOver();
+
+            return;
+        }
+    }
+
     if (gameState === "menu") {
         for (
             let i = 0;
@@ -483,11 +558,7 @@ function mousePressed() {
                 playButtonSound();
 
                 if (i === 0) {
-                    resetGameProgress();
-
-                    startStory();
-
-                    saveGame("story");
+                    startNewGame();
                 }
 
                 if (i === 1) {
@@ -515,18 +586,23 @@ function mousePressed() {
         phoneMousePressed();
 
     } else if (
-        insideButton(
-            width / 2,
-            height * 0.85,
-            200,
-            45
-        )
+        gameState === "instructions" ||
+        gameState === "credits"
     ) {
-        playButtonSound();
+        if (
+            insideButton(
+                width / 2,
+                height * 0.85,
+                200,
+                45
+            )
+        ) {
+            playButtonSound();
 
-        gameState = "menu";
+            gameState = "menu";
 
-        updateMenuMusic();
+            updateMenuMusic();
+        }
     }
 }
 
@@ -643,6 +719,20 @@ async function playButtonSound() {
     }
 }
 
+function stopGameDeathSound() {
+    if (
+        gameDeathSound?.loaded &&
+        gameDeathSound.state === "started"
+    ) {
+        try {
+            gameDeathSound.stop();
+
+        } catch (error) {
+            console.error(error);
+        }
+    }
+}
+
 function resetGameProgress() {
     if (
         typeof stopPhoneBranch === "function"
@@ -680,10 +770,12 @@ function resetGameProgress() {
         resetMonsterGrowl();
     }
 
+    resetBatterySystem();
+
     if (
         typeof phoneBattery !== "undefined"
     ) {
-        phoneBattery = 5;
+        phoneBattery = getPhoneBattery();
     }
 
     if (
@@ -703,6 +795,29 @@ function resetGameProgress() {
     ) {
         storyPhoneHover = false;
     }
+
+    stopGameDeathSound();
+
+    gameDeathTime = 0;
+    gameDeathReason = "";
+}
+
+function startNewGame() {
+    resetGameProgress();
+
+    gameState = "story";
+
+    startStory();
+
+    saveGame("story");
+
+    updateMenuMusic();
+
+    cursor(ARROW);
+}
+
+function restartGameAfterDeath() {
+    startNewGame();
 }
 
 function saveGame(stage) {
@@ -732,24 +847,155 @@ function loadGame() {
     }
 
     if (savedGame === "phone") {
+        if (
+            typeof stopPhoneBranch === "function"
+        ) {
+            stopPhoneBranch();
+        }
+
+        stopGameDeathSound();
+
         startStory();
 
-        storyIndex =
-            storyScenes.length - 1;
+        if (
+            typeof storyIndex !== "undefined" &&
+            typeof storyScenes !== "undefined" &&
+            storyScenes.length > 0 &&
+            typeof storyFinished !== "undefined" &&
+            typeof storyLookedLeft !== "undefined" &&
+            typeof storyLookedRight !== "undefined"
+        ) {
+            storyIndex =
+                storyScenes.length - 1;
 
-        storyFinished = true;
+            storyFinished = true;
 
-        storyLookedLeft = true;
-        storyLookedRight = true;
+            storyLookedLeft = true;
+            storyLookedRight = true;
+
+        } else if (
+            typeof resumeStory === "function"
+        ) {
+            resumeStory();
+
+        } else if (
+            typeof skipStory === "function"
+        ) {
+            skipStory();
+
+        } else {
+            startNewGame();
+
+            return;
+        }
+
+        startBatterySystem(true);
+
+        updateBatterySystem();
+
+        if (isBatteryEmpty()) {
+            startBatteryGameOver();
+
+            return;
+        }
 
         startPhone();
 
+        saveGame("phone");
+
+        updateMenuMusic();
+
     } else if (savedGame === "story") {
-        startStory();
+        startNewGame();
 
     } else {
         alert("No saved game.");
     }
+}
+
+function isBranchDeathActive() {
+    if (gameState !== "phone") {
+        return false;
+    }
+
+    if (
+        phonePage === "call" &&
+        typeof isCallEnding === "function" &&
+        isCallEnding()
+    ) {
+        return true;
+    }
+
+    if (
+        phonePage === "camera" &&
+        typeof camPhase !== "undefined" &&
+        (
+            camPhase === "blackout" ||
+            camPhase === "dead"
+        )
+    ) {
+        return true;
+    }
+
+    if (
+        phonePage === "flashlight" &&
+        typeof flPhase !== "undefined" &&
+        (
+            flPhase === "blackout" ||
+            flPhase === "dead"
+        )
+    ) {
+        return true;
+    }
+
+    return false;
+}
+
+function isGameInteractionLocked() {
+    if (gameState === "gameOver") {
+        return true;
+    }
+
+    if (gameState !== "phone") {
+        return false;
+    }
+
+    if (isBranchDeathActive()) {
+        return true;
+    }
+
+    if (
+        phonePage === "call" &&
+        typeof isCallLocked === "function" &&
+        isCallLocked()
+    ) {
+        return true;
+    }
+
+    if (
+        phonePage === "camera" &&
+        typeof camActive !== "undefined" &&
+        camActive
+    ) {
+        return true;
+    }
+
+    if (
+        phonePage === "flashlight" &&
+        typeof isFlashlightLocked === "function" &&
+        isFlashlightLocked()
+    ) {
+        return true;
+    }
+
+    if (
+        typeof isPhoneInteractionLocked === "function" &&
+        isPhoneInteractionLocked()
+    ) {
+        return true;
+    }
+
+    return false;
 }
 
 function keyPressed() {
@@ -775,18 +1021,28 @@ function keyPressed() {
         return;
     }
 
+    if (isGameInteractionLocked()) {
+        return false;
+    }
+
     if (gameState === "phone") {
-        if (
-            typeof isPhoneInteractionLocked === "function" &&
-            isPhoneInteractionLocked()
-        ) {
-            return false;
-        }
+        saveGame("phone");
 
         if (
             typeof stopPhoneBranch === "function"
         ) {
             stopPhoneBranch();
+        }
+
+    } else if (gameState === "story") {
+        if (
+            typeof batteryStarted !== "undefined" &&
+            batteryStarted
+        ) {
+            saveGame("phone");
+
+        } else {
+            saveGame("story");
         }
     }
 
@@ -807,6 +1063,271 @@ function keyPressed() {
     updateMenuMusic();
 
     return false;
+}
+
+function drawBatteryWarning() {
+    let warning =
+        getBatteryWarning();
+
+    if (!warning) return;
+
+    push();
+
+    textFont(bodyFont);
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+
+    textSize(
+        min(width * 0.025, 26)
+    );
+
+    noStroke();
+
+    fill(
+        210,
+        95,
+        95,
+        warning.alpha
+    );
+
+    drawingContext.shadowColor =
+        "rgba(0,0,0,0.9)";
+
+    drawingContext.shadowBlur = 10;
+
+    text(
+        warning.text,
+        width / 2,
+        height * 0.075
+    );
+
+    pop();
+}
+
+function startBatteryGameOver() {
+    if (gameState === "gameOver") {
+        return;
+    }
+
+    gameState = "gameOver";
+
+    gameDeathReason =
+        "Your phone ran out of power.";
+
+    gameDeathTime = millis();
+
+    stopBatterySystem();
+
+    saveGame("story");
+
+    if (
+        typeof stopPhoneBranch === "function"
+    ) {
+        stopPhoneBranch();
+    }
+
+    if (
+        typeof stopMonsterGrowl === "function"
+    ) {
+        stopMonsterGrowl();
+    }
+
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
+        stopStoryAudio();
+    }
+
+    stopGameDeathSound();
+
+    if (gameDeathSound?.loaded) {
+        try {
+            gameDeathSound.start();
+
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    updateMenuMusic();
+
+    cursor(ARROW);
+}
+
+function getGameOverRestartButton() {
+    return {
+        x: width / 2,
+
+        y: height * 0.73,
+
+        w: min(
+            width * 0.5,
+            380
+        ),
+
+        h: 60
+    };
+}
+
+function drawGameOver() {
+    background(0);
+
+    cursor(ARROW);
+
+    let elapsed =
+        millis() - gameDeathTime;
+
+    if (
+        elapsed <
+        gameDeathBlackoutDuration
+    ) {
+        return;
+    }
+
+    let visibleTime =
+        elapsed -
+        gameDeathBlackoutDuration;
+
+    let alpha = constrain(
+        visibleTime /
+        gameDeathTextDuration,
+        0,
+        1
+    ) * 255;
+
+    push();
+
+    textFont(titleFont);
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+
+    noStroke();
+
+    fill(
+        225,
+        alpha
+    );
+
+    textSize(
+        min(width * 0.13, 150)
+    );
+
+    text(
+        "YOU DIED",
+
+        width / 2,
+
+        height * 0.42
+    );
+
+    textFont(bodyFont);
+
+    textSize(
+        min(
+            width * 0.025,
+            27
+        )
+    );
+
+    fill(
+        150,
+        alpha
+    );
+
+    text(
+        gameDeathReason,
+
+        width / 2,
+
+        height * 0.56
+    );
+
+    pop();
+
+    if (
+        visibleTime >=
+        gameDeathTextDuration
+    ) {
+        let b =
+            getGameOverRestartButton();
+
+        let hover = insideButton(
+            b.x,
+            b.y,
+            b.w,
+            b.h
+        );
+
+        push();
+
+        textFont(bodyFont);
+        textStyle(NORMAL);
+
+        textAlign(
+            CENTER,
+            CENTER
+        );
+
+        noStroke();
+
+        fill(
+            hover ? 255 : 160
+        );
+
+        textSize(
+            min(
+                width * 0.03,
+                28
+            )
+        );
+
+        text(
+            "RESTART",
+
+            b.x,
+
+            b.y
+        );
+
+        if (hover) {
+            cursor(HAND);
+        }
+
+        pop();
+    }
+}
+
+function gameOverMousePressed() {
+    if (gameState !== "gameOver") {
+        return;
+    }
+
+    let elapsed =
+        millis() - gameDeathTime;
+
+    if (
+        elapsed <
+        gameDeathBlackoutDuration +
+        gameDeathTextDuration
+    ) {
+        return;
+    }
+
+    let b =
+        getGameOverRestartButton();
+
+    if (
+        insideButton(
+            b.x,
+            b.y,
+            b.w,
+            b.h
+        )
+    ) {
+        playButtonSound();
+
+        restartGameAfterDeath();
+    }
 }
 
 function drawHandDrawnDivider(

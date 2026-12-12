@@ -1622,19 +1622,24 @@ function drawFlashlightPhone(p) {
     pop();
 }
 
-function drawFlashlightPhoneScreen(
-    x,
-    y,
-    w,
-    h
-) {
+
+function drawFlashlightPhoneScreen(x, y, w, h) {
     push();
 
     rectMode(CORNER);
+
     noStroke();
+
     fill(15, 235);
 
     rect(
+        x,
+        y,
+        w,
+        h
+    );
+
+    drawFlashlightBatteryStatus(
         x,
         y,
         w,
@@ -1645,33 +1650,20 @@ function drawFlashlightPhoneScreen(
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
 
-    fill(185);
-
-    textSize(w * 0.043);
-
-    text(
-        "No Signal",
-        x + w * 0.18,
-        y + h * 0.045
-    );
-
-    text(
-        ceil(phoneBattery) + "%",
-        x + w * 0.88,
-        y + h * 0.045
-    );
-
     fill(230);
 
     textSize(w * 0.085);
 
     text(
         "Flashlight",
+
         x + w / 2,
+
         y + h * 0.18
     );
 
     let cx = x + w / 2;
+
     let cy = y + h * 0.48;
 
     let size = w * 0.34;
@@ -1718,6 +1710,7 @@ function drawFlashlightPhoneScreen(
 
     } else {
         noStroke();
+
         fill(235);
 
         triangle(
@@ -1773,7 +1766,9 @@ function drawFlashlightPhoneScreen(
 
         text(
             "Pinch to hold",
+
             cx,
+
             y + h * 0.82
         );
     }
@@ -1785,7 +1780,9 @@ function drawFlashlightPhoneScreen(
 
         text(
             "Open your palm",
+
             cx,
+
             y + h * 0.82
         );
     }
@@ -2136,8 +2133,11 @@ function drawFlashlightSuccess() {
     pop();
 }
 
+
 function returnFlashlightToSubway() {
-    stopMonsterGrowl("flashlight");
+    if (typeof stopMonsterGrowl === "function") {
+        stopMonsterGrowl("flashlight");
+    }
 
     closePhoneApp();
 
@@ -2150,12 +2150,18 @@ function returnFlashlightToSubway() {
     cursor(ARROW);
 }
 
+
+
 function startFlashlightDeath() {
     if (flPhase !== "playing") return;
 
     flPhase = "blackout";
 
     flEndingTime = millis();
+
+    stopBatterySystem();
+
+    saveGame("story");
 
     flLightOn = false;
 
@@ -2180,6 +2186,7 @@ function startFlashlightDeath() {
         }
     }
 }
+
 
 function drawFlashlightEnding() {
     background(0);
@@ -2250,7 +2257,7 @@ function drawFlashlightEnding() {
         );
 
         text(
-            "BACK TO MENU",
+            "RESTART",
             width / 2,
             height * 0.70
         );
@@ -2263,19 +2270,11 @@ function drawFlashlightEnding() {
     }
 }
 
+
 function returnFlashlightToMenu() {
-    stopMonsterGrowl("flashlight");
-
-    closePhoneApp();
-
-    gameState = "phone";
-
-    if (typeof updateStoryAudio === "function") {
-        updateStoryAudio();
-    }
-
-    cursor(ARROW);
+    restartGameAfterDeath();
 }
+
 
 function flashlightMousePressed(p) {
     if (!flActive) return;
@@ -2494,3 +2493,116 @@ phoneBranchHandlers.flashlight = {
     stop:
         stopFlashlightBranch
 };
+
+function drawFlashlightBatteryStatus(x, y, w, h) {
+    let level = getPhoneBattery();
+
+    let fontSize = w * 0.043;
+
+    let cy = y + h * 0.035;
+
+    let low = isBatteryLow();
+
+    push();
+
+    textFont("Arial");
+    textStyle(NORMAL);
+    textSize(fontSize);
+
+    noStroke();
+
+    fill(235);
+
+    textAlign(LEFT, CENTER);
+
+    text(
+        "No Signal",
+        x + w * 0.035,
+        cy
+    );
+
+    textAlign(CENTER, CENTER);
+
+    text(
+        getPhoneClock(),
+        x + w * 0.5,
+        cy
+    );
+
+    textAlign(RIGHT, CENTER);
+
+    if (low) {
+        fill(210, 90, 90);
+    } else {
+        fill(235);
+    }
+
+    text(
+        level + "%",
+        x + w * 0.84,
+        cy
+    );
+
+    let bx = x + w * 0.87;
+
+    let bw = w * 0.095;
+
+    let bh = w * 0.045;
+
+    rectMode(CORNER);
+
+    noFill();
+
+    if (low) {
+        stroke(210, 90, 90);
+    } else {
+        stroke(225);
+    }
+
+    strokeWeight(0.8);
+
+    rect(
+        bx,
+        cy - bh / 2,
+        bw,
+        bh,
+        2
+    );
+
+    noStroke();
+
+    if (low) {
+        fill(210, 90, 90);
+    } else {
+        fill(225);
+    }
+
+    rect(
+        bx + bw,
+        cy - bh * 0.2,
+        w * 0.008,
+        bh * 0.4
+    );
+
+    if (
+        level > 0 &&
+        shouldBatteryBlink()
+    ) {
+        rect(
+            bx + 1,
+
+            cy - bh / 2 + 1,
+
+            max(
+                0.7,
+                (bw - 2) * level / 100
+            ),
+
+            max(0.7, bh - 2),
+
+            1
+        );
+    }
+
+    pop();
+}

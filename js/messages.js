@@ -756,34 +756,47 @@ function msgGetAllMessages(contact) {
     ];
 }
 
+
 function msgTimeValue(message) {
     if (!message) return 0;
 
-    let day = Number(
-        message.date.split("/")[1]
-    );
+    let [month, day] =
+        message.date.split("/").map(Number);
 
     let match = message.time.match(
-        /(\d+):(\d+)\s*(AM|PM)/i
+        /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i
     );
 
+    let dateValue =
+        (month * 32 + day) * 1440;
+
     if (!match) {
-        return day * 1440 +
-            1440 +
-            (message.sendTime || 0) / 10000000;
+        return dateValue;
     }
 
-    let hour = Number(match[1]) % 12;
+    let hour = Number(match[1]);
     let minute = Number(match[2]);
 
-    if (match[3].toUpperCase() === "PM") {
-        hour += 12;
+    if (match[3]) {
+        hour %= 12;
+
+        if (match[3].toUpperCase() === "PM") {
+            hour += 12;
+        }
     }
 
-    return day * 1440 +
+    let fraction =
+        (message.sentAtElapsed || 0)
+        % 60000 / 60000;
+
+    return (
+        dateValue +
         hour * 60 +
-        minute;
+        minute +
+        fraction
+    );
 }
+
 
 function msgGetSortedContacts() {
     return [...msgContacts].sort((a, b) => {
@@ -814,19 +827,27 @@ function msgGetPreview(contact) {
     return preview;
 }
 
-function msgGetContactTime(contact) {
-    let messages = msgGetAllMessages(contact);
 
-    let last = messages[messages.length - 1];
+function msgGetContactTime(contact) {
+    let messages =
+        msgGetAllMessages(contact);
+
+    let last =
+        messages[messages.length - 1];
 
     if (!last) return "";
 
-    if (last.date === "12/17") {
+    if (
+        last.failed ||
+        last.date === getPhoneMessageDate() ||
+        last.date === "12/17"
+    ) {
         return last.time;
     }
 
     return last.date;
 }
+
 
 function msgLoadImages() {
     for (let contact of msgContacts) {
@@ -2774,6 +2795,7 @@ function msgHideInput() {
         "none";
 }
 
+
 function msgSendMessage() {
     if (
         !msgActive ||
@@ -2782,6 +2804,10 @@ function msgSendMessage() {
         msgPage !== "chat" ||
         !msgSelectedContact
     ) {
+        return;
+    }
+
+    if (getPhoneBattery() <= 0) {
         return;
     }
 
@@ -2800,9 +2826,9 @@ function msgSendMessage() {
     }
 
     let message = {
-        date: "12/17",
+        date: getPhoneMessageDate(),
 
-        time: "Now",
+        time: getPhoneMessageTime(),
 
         sender: "You",
 
@@ -2814,7 +2840,9 @@ function msgSendMessage() {
 
         retrying: true,
 
-        sendTime: millis()
+        sendTime: millis(),
+
+        sentAtElapsed: getBatteryElapsedTime()
     };
 
     msgUserReplies[id].push(
@@ -2837,6 +2865,7 @@ function msgSendMessage() {
 
     playButtonSound();
 }
+
 
 function msgUpdateRetry() {
     for (
