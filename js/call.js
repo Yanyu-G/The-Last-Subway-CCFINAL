@@ -1480,6 +1480,7 @@ function callBranchMousePressed(p) {
     }
 }
 
+
 function startCallDeath() {
     if (
         callPhase === "blackout" ||
@@ -1492,6 +1493,10 @@ function startCallDeath() {
 
     callEndingTime = millis();
 
+    stopBatterySystem();
+
+    saveGame("story");
+
     stopCallRing();
 
     if (
@@ -1499,6 +1504,10 @@ function startCallDeath() {
         callMonsterSound.state === "started"
     ) {
         callMonsterSound.stop();
+    }
+
+    if (typeof stopMonsterGrowl === "function") {
+        stopMonsterGrowl();
     }
 
     if (typeof stopStoryAudio === "function") {
@@ -1514,22 +1523,6 @@ function startCallDeath() {
     }
 }
 
-function isCallLocked() {
-    return (
-        callActive &&
-        callPhase !== "idle"
-    );
-}
-
-function isCallEnding() {
-    return (
-        callActive &&
-        (
-            callPhase === "blackout" ||
-            callPhase === "dead"
-        )
-    );
-}
 
 function getCallEndingButton() {
     return {
@@ -1540,10 +1533,13 @@ function getCallEndingButton() {
     };
 }
 
+
 function drawCallEnding() {
     updateCallBranch();
 
     background(0);
+
+    cursor(ARROW);
 
     if (callPhase === "blackout") return;
 
@@ -1553,7 +1549,8 @@ function drawCallEnding() {
 
     let alpha = constrain(
         elapsed / callDeathTextDuration,
-        0, 1
+        0,
+        1
     ) * 255;
 
     push();
@@ -1563,6 +1560,7 @@ function drawCallEnding() {
     textAlign(CENTER, CENTER);
 
     noStroke();
+
     fill(225, alpha);
 
     textSize(
@@ -1581,7 +1579,10 @@ function drawCallEnding() {
         let b = getCallEndingButton();
 
         let hover = insideButton(
-            b.x, b.y, b.w, b.h
+            b.x,
+            b.y,
+            b.w,
+            b.h
         );
 
         push();
@@ -1591,6 +1592,7 @@ function drawCallEnding() {
         textAlign(CENTER, CENTER);
 
         noStroke();
+
         fill(hover ? 255 : 160);
 
         textSize(
@@ -1598,16 +1600,19 @@ function drawCallEnding() {
         );
 
         text(
-            "BACK TO PHONE",
+            "RESTART",
             b.x,
             b.y
         );
 
-        if (hover) cursor(HAND);
+        if (hover) {
+            cursor(HAND);
+        }
 
         pop();
     }
 }
+
 
 function callEndingMousePressed() {
     if (callPhase !== "dead") return;
@@ -1632,17 +1637,11 @@ function callEndingMousePressed() {
     }
 }
 
+
 function returnCallToMenu() {
-    closePhoneApp();
-
-    gameState = "phone";
-
-    if (typeof updateStoryAudio === "function") {
-        updateStoryAudio();
-    }
-
-    cursor(ARROW);
+    restartGameAfterDeath();
 }
+
 
 function stopCallBranch() {
     callActive = false;
@@ -1670,6 +1669,7 @@ function stopCallBranch() {
     callMonsterStarted = false;
     callWaitingStartedTime = -1;
 }
+
 
 window.addEventListener(
     "keydown",
