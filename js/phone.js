@@ -5,7 +5,7 @@ let phoneOpenTime = 0;
 let phoneAnimationDuration = 1200;
 
 let phonePage = "home";
-let phoneBattery = 5;
+let phoneBattery = 8;
 let phoneReady = false;
 
 let phoneScreenArea = {
@@ -51,6 +51,7 @@ function preloadPhoneAssets() {
     );
 }
 
+
 function startPhone() {
     let previousBranch =
         phoneBranchHandlers[phonePage];
@@ -73,7 +74,22 @@ function startPhone() {
     }
 
     gameState = "phone";
+
+    startBatterySystem();
+
+    updateBatterySystem();
+
+    phoneBattery = getPhoneBattery();
+
+    if (isBatteryEmpty()) {
+        startBatteryGameOver();
+
+        return;
+    }
+
+    saveGame("phone");
 }
+
 
 function getPhoneLayout() {
     let progress = constrain(
@@ -239,8 +255,15 @@ function drawPhoneScreen(p) {
     pop();
 }
 
+
 function drawPhoneStatus(p) {
     let s = p.screenW;
+
+    let level = getPhoneBattery();
+
+    phoneBattery = level;
+
+    let low = isBatteryLow();
 
     let y =
         p.screenY +
@@ -266,28 +289,45 @@ function drawPhoneStatus(p) {
     textAlign(CENTER, CENTER);
 
     text(
-        "00:00",
+        getPhoneClock(),
         p.screenX + s * 0.5,
         y
     );
 
     textAlign(RIGHT, CENTER);
 
+    if (low) {
+        fill(210, 90, 90);
+    } else {
+        fill(235);
+    }
+
     text(
-        ceil(phoneBattery) + "%",
+        level + "%",
         p.screenX + s * 0.84,
         y
     );
 
     rectMode(CORNER);
 
-    stroke(225);
-    strokeWeight(1);
+    if (low) {
+        stroke(210, 90, 90);
+    } else {
+        stroke(225);
+    }
+
+    strokeWeight(0.8);
+
     noFill();
 
-    let batteryX = p.screenX + s * 0.87;
-    let batteryW = s * 0.095;
-    let batteryH = s * 0.045;
+    let batteryX =
+        p.screenX + s * 0.87;
+
+    let batteryW =
+        s * 0.095;
+
+    let batteryH =
+        s * 0.045;
 
     rect(
         batteryX,
@@ -298,7 +338,12 @@ function drawPhoneStatus(p) {
     );
 
     noStroke();
-    fill(225);
+
+    if (low) {
+        fill(210, 90, 90);
+    } else {
+        fill(225);
+    }
 
     rect(
         batteryX + batteryW,
@@ -307,19 +352,33 @@ function drawPhoneStatus(p) {
         batteryH * 0.4
     );
 
-    rect(
-        batteryX + 2,
-        y - batteryH / 2 + 2,
+    if (
+        level > 0 &&
+        shouldBatteryBlink()
+    ) {
+        rect(
+            batteryX + 1,
 
-        max(0, batteryW - 4) *
-        constrain(phoneBattery / 100, 0, 1),
+            y - batteryH / 2 + 1,
 
-        max(0, batteryH - 4),
-        1
-    );
+            max(
+                0.7,
+                (batteryW - 2) *
+                level / 100
+            ),
+
+            max(
+                0.7,
+                batteryH - 2
+            ),
+
+            1
+        );
+    }
 
     pop();
 }
+
 
 function drawPhoneHome(p) {
     for (let i = 0; i < phoneApps.length; i++) {
@@ -875,6 +934,7 @@ function drawIconSafari() {
     );
 }
 
+
 function drawIconCalendar() {
     noStroke();
 
@@ -898,6 +958,18 @@ function drawIconCalendar() {
         5
     );
 
+    let date = getPhoneMessageDate();
+
+    let [month, day] =
+        date.split("/").map(Number);
+
+    let months = [
+        "JAN", "FEB", "MAR",
+        "APR", "MAY", "JUN",
+        "JUL", "AUG", "SEP",
+        "OCT", "NOV", "DEC"
+    ];
+
     fill(245);
 
     textFont("Arial");
@@ -905,13 +977,22 @@ function drawIconCalendar() {
     textAlign(CENTER, CENTER);
     textSize(12);
 
-    text("DEC", 0, -29);
+    text(
+        months[month - 1],
+        0,
+        -29
+    );
 
     fill(35);
     textSize(44);
 
-    text("09", 0, 7);
+    text(
+        String(day).padStart(2, "0"),
+        0,
+        7
+    );
 }
+
 
 function drawIconClock() {
     noStroke();
