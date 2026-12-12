@@ -19,12 +19,12 @@ let phoneApps = [
     { name: "Mail", icon: "mail", page: "offline" },
     { name: "Camera", icon: "camera", page: "camera" },
     { name: "Maps", icon: "maps", page: "offline" },
-    { name: "Photos", icon: "photos", page: "disabled" },
+    { name: "Photos", icon: "photos", page: "photos" },
 
     { name: "Instagram", icon: "instagram", page: "offline" },
     { name: "Facebook", icon: "facebook", page: "offline" },
-    { name: "Notes", icon: "diary", page: "diary" },
-    { name: "Settings", icon: "settings", page: "disabled" },
+    { name: "Music", icon: "music", page: "music" },
+    { name: "Settings", icon: "settings", page: "settings" },
 
     { name: "Weather", icon: "weather", page: "disabled" },
     { name: "Safari", icon: "safari", page: "offline" },
@@ -39,7 +39,6 @@ let phoneDockApps = [
 ];
 
 let phoneSelectedApp = null;
-
 let phoneBranchHandlers = {};
 
 function preloadPhoneAssets() {
@@ -53,11 +52,25 @@ function preloadPhoneAssets() {
 }
 
 function startPhone() {
+    let previousBranch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        previousBranch &&
+        typeof previousBranch.stop === "function"
+    ) {
+        previousBranch.stop();
+    }
+
     phonePage = "home";
     phoneSelectedApp = null;
 
     phoneReady = false;
     phoneOpenTime = millis();
+
+    if (typeof storyPhonePickedUp !== "undefined") {
+        storyPhonePickedUp = true;
+    }
 
     gameState = "phone";
 }
@@ -113,12 +126,51 @@ function getPhoneLayout() {
     };
 }
 
+function isPhoneInteractionLocked() {
+    if (
+        phonePage === "call" &&
+        typeof isCallLocked === "function"
+    ) {
+        return isCallLocked();
+    }
+
+    let branch = phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.locked === "function"
+    ) {
+        return branch.locked();
+    }
+
+    return false;
+}
+
 function drawPhone() {
-    if (phonePage === "camera") {
-        if (
-            typeof drawCameraLandscape === "function"
-        ) {
-            drawCameraLandscape();
+    if (
+        phonePage === "call" &&
+        typeof isCallEnding === "function" &&
+        isCallEnding()
+    ) {
+        drawCallEnding();
+        return;
+    }
+
+    if (
+        phonePage === "camera" &&
+        typeof drawCameraLandscape === "function"
+    ) {
+        drawCameraLandscape();
+        return;
+    }
+
+    let branch = phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.drawFullScreen === "function"
+    ) {
+        if (branch.drawFullScreen() === true) {
             return;
         }
     }
@@ -147,7 +199,10 @@ function drawPhone() {
 
     drawPhoneScreen(p);
 
-    if (phoneReady) {
+    if (
+        phoneReady &&
+        !isPhoneInteractionLocked()
+    ) {
         drawPhoneExitButton();
     }
 }
@@ -156,7 +211,6 @@ function drawPhoneScreen(p) {
     push();
 
     drawingContext.save();
-
     drawingContext.beginPath();
 
     drawingContext.rect(
@@ -255,18 +309,12 @@ function drawPhoneStatus(p) {
 
     rect(
         batteryX + 2,
-
         y - batteryH / 2 + 2,
 
         max(0, batteryW - 4) *
-        constrain(
-            phoneBattery / 100,
-            0,
-            1
-        ),
+        constrain(phoneBattery / 100, 0, 1),
 
         max(0, batteryH - 4),
-
         1
     );
 
@@ -274,11 +322,7 @@ function drawPhoneStatus(p) {
 }
 
 function drawPhoneHome(p) {
-    for (
-        let i = 0;
-        i < phoneApps.length;
-        i++
-    ) {
+    for (let i = 0; i < phoneApps.length; i++) {
         let b = getPhoneAppButton(p, i);
 
         drawPhoneAppButton(
@@ -287,11 +331,7 @@ function drawPhoneHome(p) {
         );
     }
 
-    for (
-        let i = 0;
-        i < phoneDockApps.length;
-        i++
-    ) {
+    for (let i = 0; i < phoneDockApps.length; i++) {
         let b = getPhoneDockButton(p, i);
 
         drawPhoneAppButton(
@@ -324,7 +364,6 @@ function getPhoneAppButton(p, i) {
         size,
 
         w: p.screenW * 0.23,
-
         h: size * 1.5
     };
 }
@@ -348,7 +387,6 @@ function getPhoneDockButton(p, i) {
         size,
 
         w: p.screenW * 0.29,
-
         h: size * 1.5
     };
 }
@@ -381,8 +419,7 @@ function drawPhoneAppButton(app, b) {
 
     drawIOSIcon(
         app.icon,
-        b.size,
-        hover && clickable
+        b.size
     );
 
     pop();
@@ -396,19 +433,19 @@ function drawPhoneAppButton(app, b) {
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
 
-    textSize(b.size * 0.21);
+    let labelSize = b.size * 0.21;
+
+    textSize(labelSize);
 
     while (
         textWidth(app.name) > b.w &&
-        textSize() > 5
+        labelSize > 5
     ) {
-        textSize(
-            textSize() - 0.5
-        );
+        labelSize -= 0.5;
+        textSize(labelSize);
     }
 
     drawingContext.shadowColor = "black";
-
     drawingContext.shadowBlur = 5;
 
     text(
@@ -420,7 +457,7 @@ function drawPhoneAppButton(app, b) {
     pop();
 }
 
-function drawIOSIcon(type, size, hover) {
+function drawIOSIcon(type, size) {
     push();
 
     scale(size / 100);
@@ -433,7 +470,6 @@ function drawIOSIcon(type, size, hover) {
 
     let lightIcons = [
         "camera",
-        "diary",
         "photos",
         "calendar",
         "settings"
@@ -451,32 +487,17 @@ function drawIOSIcon(type, size, hover) {
         );
 
     if (light) {
-        gradient.addColorStop(
-            0,
-            "#dedede"
-        );
-
-        gradient.addColorStop(
-            1,
-            "#8c8c8c"
-        );
+        gradient.addColorStop(0, "#dedede");
+        gradient.addColorStop(1, "#8c8c8c");
 
     } else {
-        gradient.addColorStop(
-            0,
-            "#8b8b8b"
-        );
-
-        gradient.addColorStop(
-            1,
-            "#393939"
-        );
+        gradient.addColorStop(0, "#8b8b8b");
+        gradient.addColorStop(1, "#393939");
     }
 
     ctx.save();
 
     ctx.fillStyle = gradient;
-
     ctx.beginPath();
 
     ctx.roundRect(
@@ -488,18 +509,7 @@ function drawIOSIcon(type, size, hover) {
     );
 
     ctx.fill();
-
     ctx.restore();
-
-    if (hover) {
-        fill(255, 35);
-
-        rect(
-            0, 0,
-            100, 100,
-            23
-        );
-    }
 
     noFill();
     stroke(240);
@@ -530,8 +540,8 @@ function drawIOSIcon(type, size, hover) {
             drawIconFacebook();
             break;
 
-        case "diary":
-            drawIconNotes();
+        case "music":
+            drawIconMusic();
             break;
 
         case "settings":
@@ -663,14 +673,10 @@ function drawIconPhotos() {
     for (let i = 0; i < 8; i++) {
         push();
 
-        rotate(
-            i * TWO_PI / 8
-        );
+        rotate(i * TWO_PI / 8);
 
         fill(
-            i % 2 === 0
-                ? 80
-                : 170,
+            i % 2 === 0 ? 80 : 170,
             190
         );
 
@@ -696,15 +702,16 @@ function drawIconInstagram() {
     strokeWeight(6);
 
     rect(
-        0, 0,
-        63, 63,
+        0,
+        0,
+        63,
+        63,
         17
     );
 
     circle(0, 0, 28);
 
     noStroke();
-
     fill(240);
 
     circle(19, -19, 8);
@@ -712,50 +719,53 @@ function drawIconInstagram() {
 
 function drawIconFacebook() {
     noStroke();
-
     fill(245);
 
     textFont("Arial");
     textStyle(BOLD);
     textAlign(CENTER, CENTER);
-
     textSize(95);
 
     text("f", 5, 9);
 }
 
-function drawIconNotes() {
+function drawIconMusic() {
+    push();
+
     noStroke();
+    fill(240);
 
-    fill(235);
+    ellipse(-23, 25, 28, 20);
+    ellipse(20, 14, 28, 20);
 
-    rect(
-        0, 0,
-        78, 78,
-        8
-    );
-
-    fill(125);
+    rectMode(CORNER);
 
     rect(
-        0, -29,
-        78, 20,
-        6
+        -16,
+        -29,
+        8,
+        55,
+        2
     );
 
-    stroke(150);
-    strokeWeight(1.5);
+    rect(
+        27,
+        -39,
+        8,
+        54,
+        2
+    );
 
-    for (
-        let y = -8;
-        y <= 29;
-        y += 12
-    ) {
-        line(
-            -29, y,
-            29, y
-        );
-    }
+    beginShape();
+
+    vertex(-16, -29);
+    vertex(35, -41);
+    vertex(35, -25);
+    vertex(-16, -13);
+
+    endShape(CLOSE);
+
+    pop();
 }
 
 function drawIconSettings() {
@@ -768,39 +778,31 @@ function drawIconSettings() {
     circle(0, 0, 43);
     circle(0, 0, 15);
 
-    for (
-        let i = 0;
-        i < 12;
-        i++
-    ) {
+    for (let i = 0; i < 12; i++) {
         push();
 
-        rotate(
-            i * TWO_PI / 12
-        );
+        rotate(i * TWO_PI / 12);
 
         line(
-            0, -25,
-            0, -34
+            0,
+            -25,
+            0,
+            -34
         );
 
         pop();
     }
 
-    for (
-        let i = 0;
-        i < 3;
-        i++
-    ) {
+    for (let i = 0; i < 3; i++) {
         push();
 
-        rotate(
-            i * TWO_PI / 3
-        );
+        rotate(i * TWO_PI / 3);
 
         line(
-            0, -8,
-            0, -20
+            0,
+            -8,
+            0,
+            -20
         );
 
         pop();
@@ -811,33 +813,19 @@ function drawIconWeather() {
     noStroke();
 
     fill(175);
-
-    circle(
-        15,
-        -16,
-        32
-    );
+    circle(15, -16, 32);
 
     fill(235);
 
-    ellipse(
-        -17, 7,
-        35, 28
-    );
-
-    circle(
-        1, -3,
-        37
-    );
-
-    ellipse(
-        20, 9,
-        34, 26
-    );
+    ellipse(-17, 7, 35, 28);
+    circle(1, -3, 37);
+    ellipse(20, 9, 34, 26);
 
     rect(
-        0, 13,
-        60, 20,
+        0,
+        13,
+        60,
+        20,
         8
     );
 }
@@ -846,41 +834,30 @@ function drawIconSafari() {
     noStroke();
 
     fill(220);
-
     circle(0, 0, 78);
 
     fill(100);
-
     circle(0, 0, 69);
 
     stroke(235);
     strokeWeight(1.5);
 
-    for (
-        let i = 0;
-        i < 24;
-        i++
-    ) {
+    for (let i = 0; i < 24; i++) {
         push();
 
-        rotate(
-            i * TWO_PI / 24
-        );
+        rotate(i * TWO_PI / 24);
 
         line(
             0,
             -31,
             0,
-            i % 3 === 0
-                ? -25
-                : -28
+            i % 3 === 0 ? -25 : -28
         );
 
         pop();
     }
 
     noStroke();
-
     fill(245);
 
     triangle(
@@ -904,16 +881,20 @@ function drawIconCalendar() {
     fill(235);
 
     rect(
-        0, 0,
-        78, 78,
+        0,
+        0,
+        78,
+        78,
         8
     );
 
     fill(80);
 
     rect(
-        0, -29,
-        78, 20,
+        0,
+        -29,
+        78,
+        20,
         5
     );
 
@@ -922,13 +903,11 @@ function drawIconCalendar() {
     textFont("Arial");
     textStyle(NORMAL);
     textAlign(CENTER, CENTER);
-
     textSize(12);
 
     text("DEC", 0, -29);
 
     fill(35);
-
     textSize(44);
 
     text("09", 0, 7);
@@ -944,20 +923,16 @@ function drawIconClock() {
     stroke(65);
     strokeWeight(2);
 
-    for (
-        let i = 0;
-        i < 12;
-        i++
-    ) {
+    for (let i = 0; i < 12; i++) {
         push();
 
-        rotate(
-            i * TWO_PI / 12
-        );
+        rotate(i * TWO_PI / 12);
 
         line(
-            0, -31,
-            0, -35
+            0,
+            -31,
+            0,
+            -35
         );
 
         pop();
@@ -969,7 +944,6 @@ function drawIconClock() {
     line(0, 0, 18, 10);
 
     noStroke();
-
     fill(45);
 
     circle(0, 0, 6);
@@ -977,7 +951,6 @@ function drawIconClock() {
 
 function drawIconCall() {
     noStroke();
-
     fill(240);
 
     beginShape();
@@ -1002,12 +975,13 @@ function drawIconCall() {
 
 function drawIconMessages() {
     noStroke();
-
     fill(240);
 
     ellipse(
-        0, -3,
-        72, 57
+        0,
+        -3,
+        72,
+        57
     );
 
     triangle(
@@ -1019,7 +993,6 @@ function drawIconMessages() {
 
 function drawIconFlashlight() {
     noStroke();
-
     fill(220);
 
     beginShape();
@@ -1036,8 +1009,10 @@ function drawIconFlashlight() {
     fill(70);
 
     rect(
-        0, -14,
-        26, 5,
+        0,
+        -14,
+        26,
+        5,
         2
     );
 
@@ -1050,7 +1025,6 @@ function drawPhoneOffline(p) {
     push();
 
     noStroke();
-
     fill(235);
 
     textFont("Arial");
@@ -1089,14 +1063,17 @@ function drawPhoneOffline(p) {
     noFill();
 
     arc(
-        cx, cy,
-        size, size,
+        cx,
+        cy,
+        size,
+        size,
         PI * 1.2,
         PI * 1.8
     );
 
     arc(
-        cx, cy,
+        cx,
+        cy,
         size * 0.67,
         size * 0.67,
         PI * 1.2,
@@ -1104,7 +1081,8 @@ function drawPhoneOffline(p) {
     );
 
     arc(
-        cx, cy,
+        cx,
+        cy,
         size * 0.34,
         size * 0.34,
         PI * 1.2,
@@ -1119,7 +1097,6 @@ function drawPhoneOffline(p) {
     );
 
     noStroke();
-
     fill(240);
 
     textSize(
@@ -1175,52 +1152,57 @@ function drawPhoneApp(p) {
         branch.draw(p);
 
     } else {
-        push();
-
-        textFont("Arial");
-        textStyle(NORMAL);
-        textAlign(CENTER, CENTER);
-
-        noStroke();
-
-        fill(235);
-
-        textSize(
-            p.screenW * 0.08
-        );
-
-        text(
-            phoneSelectedApp
-                ? phoneSelectedApp.name
-                : phonePage,
-
-            p.screenX +
-            p.screenW / 2,
-
-            p.screenY +
-            p.screenH * 0.20
-        );
-
-        fill(185);
-
-        textSize(
-            p.screenW * 0.05
-        );
-
-        text(
-            "Coming soon...",
-
-            p.screenX +
-            p.screenW / 2,
-
-            p.screenY +
-            p.screenH * 0.50
-        );
-
-        pop();
+        drawPhonePlaceholder(p);
     }
 
-    drawPhoneBackButton(p);
+    if (!isPhoneInteractionLocked()) {
+        drawPhoneBackButton(p);
+    }
+}
+
+function drawPhonePlaceholder(p) {
+    push();
+
+    textFont("Arial");
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+
+    noStroke();
+    fill(235);
+
+    textSize(
+        p.screenW * 0.08
+    );
+
+    text(
+        phoneSelectedApp
+            ? phoneSelectedApp.name
+            : phonePage,
+
+        p.screenX +
+        p.screenW / 2,
+
+        p.screenY +
+        p.screenH * 0.20
+    );
+
+    fill(185);
+
+    textSize(
+        p.screenW * 0.05
+    );
+
+    text(
+        "Coming soon...",
+
+        p.screenX +
+        p.screenW / 2,
+
+        p.screenY +
+        p.screenH * 0.50
+    );
+
+    pop();
 }
 
 function getPhoneBackButton(p) {
@@ -1234,7 +1216,7 @@ function getPhoneBackButton(p) {
             p.screenH * 0.94,
 
         w:
-            p.screenW * 0.6,
+            p.screenW * 0.60,
 
         h:
             p.screenH * 0.08
@@ -1242,8 +1224,11 @@ function getPhoneBackButton(p) {
 }
 
 function drawPhoneBackButton(p) {
-    let b =
-        getPhoneBackButton(p);
+    if (isPhoneInteractionLocked()) {
+        return;
+    }
+
+    let b = getPhoneBackButton(p);
 
     push();
 
@@ -1259,7 +1244,6 @@ function drawPhoneBackButton(p) {
     );
 
     noStroke();
-
     fill(220);
 
     if (
@@ -1285,16 +1269,19 @@ function drawPhoneBackButton(p) {
 }
 
 function drawPhoneExitButton() {
+    if (isPhoneInteractionLocked()) {
+        return;
+    }
+
     push();
 
     textFont(bodyFont);
-
+    textStyle(NORMAL);
     textAlign(CENTER, CENTER);
 
     textSize(18);
 
     noStroke();
-
     fill(180);
 
     if (
@@ -1306,15 +1293,12 @@ function drawPhoneExitButton() {
         )
     ) {
         fill(255);
-
         cursor(HAND);
     }
 
     text(
         "Lower phone",
-
         width / 2,
-
         height * 0.97
     );
 
@@ -1324,15 +1308,25 @@ function drawPhoneExitButton() {
 function openPhoneApp(app) {
     if (
         !app ||
-        app.page === "disabled"
+        app.page === "disabled" ||
+        isPhoneInteractionLocked()
     ) {
         return;
+    }
+
+    let previousBranch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        previousBranch &&
+        typeof previousBranch.stop === "function"
+    ) {
+        previousBranch.stop();
     }
 
     playButtonSound();
 
     phoneSelectedApp = app;
-
     phonePage = app.page;
 
     let branch =
@@ -1366,9 +1360,63 @@ function closePhoneApp() {
     phoneOpenTime =
         millis() -
         phoneAnimationDuration;
+
+    cursor(ARROW);
+}
+
+function lowerPhone() {
+    if (isPhoneInteractionLocked()) {
+        return;
+    }
+
+    closePhoneApp();
+
+    gameState = "story";
+
+    if (typeof skipStory === "function") {
+        skipStory();
+    }
+
+    if (typeof storyPhonePickedUp !== "undefined") {
+        storyPhonePickedUp = false;
+    }
+
+    if (typeof storyPhoneGlow !== "undefined") {
+        storyPhoneGlow = 0;
+    }
+
+    if (typeof storyPhoneHover !== "undefined") {
+        storyPhoneHover = false;
+    }
+
+    if (typeof storySceneStart !== "undefined") {
+        storySceneStart = millis();
+    }
+
+    if (typeof updateStoryAudio === "function") {
+        updateStoryAudio();
+    }
+
+    cursor(ARROW);
 }
 
 function phoneMousePressed() {
+    if (
+        phonePage === "call" &&
+        typeof isCallLocked === "function" &&
+        isCallLocked()
+    ) {
+        if (
+            typeof callBranchMousePressed === "function"
+        ) {
+            callBranchMousePressed(
+                getPhoneLayout()
+            );
+        }
+
+        return;
+    }
+
     if (!phoneImage) return;
 
     if (
@@ -1397,6 +1445,20 @@ function phoneMousePressed() {
 
     let p = getPhoneLayout();
 
+    let branch =
+        phoneBranchHandlers[phonePage];
+
+    if (isPhoneInteractionLocked()) {
+        if (
+            branch &&
+            typeof branch.click === "function"
+        ) {
+            branch.click(p);
+        }
+
+        return;
+    }
+
     if (
         insideButton(
             width / 2,
@@ -1407,9 +1469,7 @@ function phoneMousePressed() {
     ) {
         playButtonSound();
 
-        closePhoneApp();
-
-        gameState = "story";
+        lowerPhone();
 
         return;
     }
@@ -1420,12 +1480,9 @@ function phoneMousePressed() {
             i < phoneApps.length;
             i++
         ) {
-            let b =
-                getPhoneAppButton(p, i);
+            let b = getPhoneAppButton(p, i);
 
-            if (
-                phoneAppHovered(b)
-            ) {
+            if (phoneAppHovered(b)) {
                 openPhoneApp(
                     phoneApps[i]
                 );
@@ -1439,12 +1496,9 @@ function phoneMousePressed() {
             i < phoneDockApps.length;
             i++
         ) {
-            let b =
-                getPhoneDockButton(p, i);
+            let b = getPhoneDockButton(p, i);
 
-            if (
-                phoneAppHovered(b)
-            ) {
+            if (phoneAppHovered(b)) {
                 openPhoneApp(
                     phoneDockApps[i]
                 );
@@ -1454,8 +1508,7 @@ function phoneMousePressed() {
         }
 
     } else {
-        let b =
-            getPhoneBackButton(p);
+        let b = getPhoneBackButton(p);
 
         if (
             insideButton(
@@ -1472,9 +1525,6 @@ function phoneMousePressed() {
             return;
         }
 
-        let branch =
-            phoneBranchHandlers[phonePage];
-
         if (
             branch &&
             typeof branch.click === "function"
@@ -1483,3 +1533,94 @@ function phoneMousePressed() {
         }
     }
 }
+
+function phoneMouseDragged() {
+    if (
+        gameState !== "phone" ||
+        phonePage === "home" ||
+        phonePage === "offline" ||
+        phonePage === "camera" ||
+        isPhoneInteractionLocked()
+    ) {
+        return;
+    }
+
+    let branch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.drag === "function"
+    ) {
+        branch.drag(
+            getPhoneLayout()
+        );
+    }
+}
+
+function phoneMouseReleased() {
+    if (
+        gameState !== "phone" ||
+        phonePage === "camera"
+    ) {
+        return;
+    }
+
+    let branch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.release === "function"
+    ) {
+        branch.release(
+            getPhoneLayout()
+        );
+    }
+}
+
+function phoneMouseWheel(event) {
+    if (
+        gameState !== "phone" ||
+        phonePage === "home" ||
+        phonePage === "offline" ||
+        phonePage === "camera" ||
+        isPhoneInteractionLocked()
+    ) {
+        return;
+    }
+
+    let branch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.wheel === "function"
+    ) {
+        return branch.wheel(
+            getPhoneLayout(),
+            event
+        );
+    }
+}
+
+function stopPhoneBranch() {
+    let branch =
+        phoneBranchHandlers[phonePage];
+
+    if (
+        branch &&
+        typeof branch.stop === "function"
+    ) {
+        branch.stop();
+    }
+
+    phonePage = "home";
+    phoneSelectedApp = null;
+    phoneReady = false;
+}
+
+window.addEventListener(
+    "pagehide",
+    stopPhoneBranch
+);
