@@ -52,6 +52,7 @@ function makeMessage(
     };
 }
 
+
 let msgContacts = [
     {
         id: "mom",
@@ -65,7 +66,7 @@ let msgContacts = [
                 "Mom",
                 "",
                 {
-                    file: "mom_dog.jpg",
+                    file: "mom_dog.png",
                     description: "A little brown dog in a yellow sweater, nose almost touching the camera."
                 }
             ),
@@ -125,7 +126,7 @@ let msgContacts = [
                 "You",
                 "Happy now?",
                 {
-                    file: "thick_jacket.jpg",
+                    file: "thick_jacket.png",
                     description: "Elevator mirror photo, wearing the thick jacket."
                 }
             ),
@@ -143,7 +144,7 @@ let msgContacts = [
                 "You",
                 "",
                 {
-                    file: "chicken_alfredo.jpg",
+                    file: "noodle.png",
                     description: "Leftover chicken Alfredo in a lunch container."
                 }
             ),
@@ -463,7 +464,11 @@ let msgContacts = [
                 "12/12",
                 "10:56 AM",
                 "You",
-                "That exact file. I just changed the name and sent it back."
+                "That exact file. I just changed the name and sent it back.",
+                {
+                    file: "desktop.png",
+                    description: "A screenshot of my desktop filled with different versions of the same design."
+                }
             ),
 
             makeMessage(
