@@ -1,4 +1,3 @@
-
 let camMonster;
 
 let camModel;
@@ -31,6 +30,9 @@ let camNextTargetTime = 0;
 
 let camGameStart = 0;
 let camEndingTime = 0;
+
+let camIntroStart = 0;
+let camIntroDuration = 5500;
 
 let camSynth;
 let camHarmony;
@@ -101,8 +103,7 @@ async function setupCameraAudio() {
     }
 
     camAudioPromise = (async () => {
-        camLimiter = new Tone.Limiter(-1)
-            .toDestination();
+        camLimiter = new Tone.Limiter(-1).toDestination();
 
         camFilter = new Tone.Filter({
             frequency: 3500,
@@ -187,6 +188,8 @@ function startCameraBranch() {
     camGameStart = 0;
     camEndingTime = 0;
 
+    camIntroStart = millis();
+
     camHints = [];
     camLastHint = "";
     camNextHintTime = millis() + 1000;
@@ -250,9 +253,7 @@ async function enableCameraTracking() {
         });
 
         if (!camActive || session !== camSession) {
-            stream.getTracks().forEach(
-                track => track.stop()
-            );
+            stream.getTracks().forEach(track => track.stop());
             return;
         }
 
@@ -297,9 +298,7 @@ async function enableCameraTracking() {
                     return;
                 }
 
-                if (
-                    performance.now() - started > 15000
-                ) {
+                if (performance.now() - started > 15000) {
                     reject(new Error("CAMERA TIMEOUT"));
                     return;
                 }
@@ -310,10 +309,7 @@ async function enableCameraTracking() {
             checkVideo();
         });
 
-        if (
-            !camActive ||
-            session !== camSession
-        ) {
+        if (!camActive || session !== camSession) {
             return;
         }
 
@@ -322,49 +318,45 @@ async function enableCameraTracking() {
         }
 
         if (!camModelPromise) {
-            camModelPromise = new Promise(
-                (resolve, reject) => {
-                    let timeout = setTimeout(() => {
-                        reject(
-                            new Error("HAND MODEL TIMEOUT")
-                        );
-                    }, 30000);
+            camModelPromise = new Promise((resolve, reject) => {
+                let timeout = setTimeout(() => {
+                    reject(new Error("HAND MODEL TIMEOUT"));
+                }, 30000);
 
-                    function finish(model) {
-                        clearTimeout(timeout);
-                        resolve(model);
-                    }
-
-                    try {
-                        let model;
-
-                        model = ml5.handPose(
-                            {
-                                maxHands: 1,
-                                flipped: false
-                            },
-                            () => finish(model)
-                        );
-
-                        if (
-                            model &&
-                            typeof model.then === "function"
-                        ) {
-                            model.then(
-                                finish,
-                                error => {
-                                    clearTimeout(timeout);
-                                    reject(error);
-                                }
-                            );
-                        }
-
-                    } catch (error) {
-                        clearTimeout(timeout);
-                        reject(error);
-                    }
+                function finish(model) {
+                    clearTimeout(timeout);
+                    resolve(model);
                 }
-            ).catch(error => {
+
+                try {
+                    let model;
+
+                    model = ml5.handPose(
+                        {
+                            maxHands: 1,
+                            flipped: false
+                        },
+                        () => finish(model)
+                    );
+
+                    if (
+                        model &&
+                        typeof model.then === "function"
+                    ) {
+                        model.then(
+                            finish,
+                            error => {
+                                clearTimeout(timeout);
+                                reject(error);
+                            }
+                        );
+                    }
+
+                } catch (error) {
+                    clearTimeout(timeout);
+                    reject(error);
+                }
+            }).catch(error => {
                 camModelPromise = null;
                 throw error;
             });
@@ -372,10 +364,7 @@ async function enableCameraTracking() {
 
         camModel = await camModelPromise;
 
-        if (
-            !camActive ||
-            session !== camSession
-        ) {
+        if (!camActive || session !== camSession) {
             return;
         }
 
@@ -389,8 +378,7 @@ async function enableCameraTracking() {
                     camActive &&
                     session === camSession
                 ) {
-                    camLastDetection =
-                        performance.now();
+                    camLastDetection = performance.now();
 
                     cameraGotHands(results || []);
 
@@ -442,11 +430,8 @@ function cameraGotHands(hands) {
 
     if (!point) return;
 
-    let videoW =
-        camVideo?.elt?.videoWidth || 640;
-
-    let videoH =
-        camVideo?.elt?.videoHeight || 480;
+    let videoW = camVideo?.elt?.videoWidth || 640;
+    let videoH = camVideo?.elt?.videoHeight || 480;
 
     let nx = constrain(
         map(
@@ -480,18 +465,10 @@ function cameraGotHands(hands) {
             x: nx,
             y: ny
         };
-    } else {
-        camFinger.x = lerp(
-            camFinger.x,
-            nx,
-            0.48
-        );
 
-        camFinger.y = lerp(
-            camFinger.y,
-            ny,
-            0.48
-        );
+    } else {
+        camFinger.x = lerp(camFinger.x, nx, 0.48);
+        camFinger.y = lerp(camFinger.y, ny, 0.48);
     }
 
     camLastSeen = performance.now();
@@ -501,18 +478,12 @@ function getLandscapePhoneLayout() {
     if (!phoneImage) return null;
 
     let scaleFactor = min(
-        width * camPhoneScale /
-        phoneImage.height,
-
-        height * 0.88 /
-        phoneImage.width
+        width * camPhoneScale / phoneImage.height,
+        height * 0.88 / phoneImage.width
     );
 
-    let originalW =
-        phoneImage.width * scaleFactor;
-
-    let originalH =
-        phoneImage.height * scaleFactor;
+    let originalW = phoneImage.width * scaleFactor;
+    let originalH = phoneImage.height * scaleFactor;
 
     let w = originalH;
     let h = originalW;
@@ -525,6 +496,7 @@ function getLandscapePhoneLayout() {
         y,
         w,
         h,
+
         originalW,
         originalH,
 
@@ -536,16 +508,13 @@ function getLandscapePhoneLayout() {
             ),
 
         screenY:
-            y + originalW *
-            phoneScreenArea.x,
+            y + originalW * phoneScreenArea.x,
 
         screenW:
-            originalH *
-            phoneScreenArea.h,
+            originalH * phoneScreenArea.h,
 
         screenH:
-            originalW *
-            phoneScreenArea.w
+            originalW * phoneScreenArea.w
     };
 }
 
@@ -606,19 +575,13 @@ function spawnCameraTarget(v) {
         let ty = v.y + ny * v.h;
 
         if (
-            dist(
-                tx,
-                ty,
-                pointer.x,
-                pointer.y
-            ) > r * 3
+            dist(tx, ty, pointer.x, pointer.y) > r * 3
         ) {
             break;
         }
     }
 
-    let progress =
-        camNoteIndex / camMelody.length;
+    let progress = camNoteIndex / camMelody.length;
 
     let duration = lerp(
         camTargetDuration,
@@ -683,11 +646,7 @@ function checkCameraTarget(v) {
 function playCameraMonsterGrowl() {
     if (camPhase !== "playing") return;
 
-    let danger = constrain(
-        camDanger / 100,
-        0,
-        1
-    );
+    let danger = constrain(camDanger / 100, 0, 1);
 
     let volume = lerp(
         camGrowlMinVolume,
@@ -695,11 +654,7 @@ function playCameraMonsterGrowl() {
         danger
     );
 
-    let playbackRate = lerp(
-        1,
-        0.75,
-        danger
-    );
+    let playbackRate = lerp(1, 0.75, danger);
 
     playMonsterGrowl(
         "camera",
@@ -710,10 +665,7 @@ function playCameraMonsterGrowl() {
 }
 
 function hitCameraTarget(v) {
-    if (
-        !camTarget ||
-        camPhase !== "playing"
-    ) {
+    if (!camTarget || camPhase !== "playing") {
         return;
     }
 
@@ -722,16 +674,9 @@ function hitCameraTarget(v) {
 
     playCameraNote(index);
 
-    createCameraParticles(
-        t.x,
-        t.y,
-        t.r
-    );
+    createCameraParticles(t.x, t.y, t.r);
 
-    camDanger = max(
-        0,
-        camDanger - camHitPush
-    );
+    camDanger = max(0, camDanger - camHitPush);
 
     camNoteIndex++;
     camTarget = null;
@@ -756,8 +701,7 @@ function hitCameraTarget(v) {
         ? 650
         : camTargetDelay;
 
-    camNextTargetTime =
-        millis() + delay;
+    camNextTargetTime = millis() + delay;
 
     if (camNoteIndex >= camMelody.length) {
         startCameraSuccess();
@@ -774,8 +718,7 @@ function missCameraTarget() {
 
     camTarget = null;
 
-    camNextTargetTime =
-        millis() + 350;
+    camNextTargetTime = millis() + 350;
 
     if (camDanger >= 100) {
         startCameraDeath();
@@ -794,26 +737,15 @@ function playCameraNote(index) {
 
     let now = Tone.now();
 
-    let progress =
-        index / camMelody.length;
+    let progress = index / camMelody.length;
 
-    let brightness = lerp(
-        2200,
-        6500,
-        progress
-    );
+    let brightness = lerp(2200, 6500, progress);
 
     if (camFilter) {
-        camFilter.frequency.rampTo(
-            brightness,
-            0.25
-        );
+        camFilter.frequency.rampTo(brightness, 0.25);
     }
 
-    let duration =
-        index % 7 === 6
-            ? 0.9
-            : 0.45;
+    let duration = index % 7 === 6 ? 0.9 : 0.45;
 
     try {
         camSynth.triggerAttackRelease(
@@ -822,6 +754,7 @@ function playCameraNote(index) {
             now,
             0.85
         );
+
     } catch (error) {
         console.error(error);
     }
@@ -879,9 +812,9 @@ function drawCameraParticles() {
             circle(
                 p.x,
                 p.y,
-                p.r * 2 *
-                (1 + progress * 1.8)
+                p.r * 2 * (1 + progress * 1.8)
             );
+
         } else {
             noStroke();
             fill(245, alpha);
@@ -901,8 +834,7 @@ function updateCameraBranch(v) {
     if (
         camPhase === "loading" &&
         camRunning &&
-        performance.now() -
-        camLastDetection > 12000
+        performance.now() - camLastDetection > 12000
     ) {
         stopCameraTracking();
 
@@ -966,15 +898,9 @@ function updateCameraBranch(v) {
     }
 
     if (camPhase === "success") {
-        camApproach = lerp(
-            camApproach,
-            0,
-            0.04
-        );
+        camApproach = lerp(camApproach, 0, 0.04);
 
-        if (
-            millis() - camEndingTime >= 2200
-        ) {
+        if (millis() - camEndingTime >= 2200) {
             camPhase = "clue";
             camEndingTime = millis();
         }
@@ -1021,24 +947,18 @@ function drawCameraLandscape() {
     noStroke();
     fill(0, 110);
 
-    rect(
-        0,
-        0,
-        width,
-        height
-    );
+    rect(0, 0, width, height);
 
     pop();
 
-    updateCameraHints(p);
-    drawCameraHints(p);
+    if (!drawCameraIntro(p)) {
+        updateCameraHints(p);
+        drawCameraHints(p);
+    }
 
     push();
 
-    translate(
-        width / 2,
-        height / 2
-    );
+    translate(width / 2, height / 2);
 
     rotate(HALF_PI);
 
@@ -1079,7 +999,6 @@ function drawCameraLandscape() {
     }
 }
 
-
 function drawCameraScreen(p) {
     let v = getCameraView(p);
 
@@ -1103,7 +1022,6 @@ function drawCameraScreen(p) {
     drawCameraBatteryStatus(v);
 }
 
-
 function drawCameraBackground(v) {
     push();
 
@@ -1111,12 +1029,7 @@ function drawCameraBackground(v) {
     noStroke();
     fill(0);
 
-    rect(
-        v.x,
-        v.y,
-        v.w,
-        v.h
-    );
+    rect(v.x, v.y, v.w, v.h);
 
     let img = storyImages.dark;
 
@@ -1165,12 +1078,7 @@ function drawCameraBackground(v) {
 
     ctx.fillStyle = gradient;
 
-    ctx.fillRect(
-        v.x,
-        v.y,
-        v.w,
-        v.h
-    );
+    ctx.fillRect(v.x, v.y, v.w, v.h);
 
     pop();
 }
@@ -1180,9 +1088,7 @@ function drawCameraMonster(v) {
         return;
     }
 
-    let ratio =
-        camMonster.width /
-        camMonster.height;
+    let ratio = camMonster.width / camMonster.height;
 
     let targetHeight = lerp(
         v.h * camMonsterStartSize,
@@ -1202,8 +1108,7 @@ function drawCameraMonster(v) {
         sin(millis() * 0.002) *
         v.w * 0.004;
 
-    let x =
-        v.x + v.w / 2 + sway;
+    let x = v.x + v.w / 2 + sway;
 
     let bottom = lerp(
         v.y + v.h * 0.73,
@@ -1217,16 +1122,11 @@ function drawCameraMonster(v) {
         v.y + v.h - h
     );
 
-    let opacity = lerp(
-        225,
-        255,
-        camApproach
-    );
+    let opacity = lerp(225, 255, camApproach);
 
     if (camPhase === "success") {
         opacity *= constrain(
-            1 -
-            (millis() - camEndingTime) / 2200,
+            1 - (millis() - camEndingTime) / 2200,
             0,
             1
         );
@@ -1253,8 +1153,7 @@ function drawCameraTarget(v) {
 
     let t = getCameraTargetPosition(v);
 
-    let age =
-        millis() - camTarget.born;
+    let age = millis() - camTarget.born;
 
     let progress = constrain(
         age / camTarget.duration,
@@ -1262,11 +1161,7 @@ function drawCameraTarget(v) {
         1
     );
 
-    let appear = constrain(
-        age / 250,
-        0,
-        1
-    );
+    let appear = constrain(age / 250, 0, 1);
 
     let outerRadius =
         t.r * lerp(1.9, 1, progress);
@@ -1281,21 +1176,13 @@ function drawCameraTarget(v) {
     noStroke();
     fill(235, 25 * appear);
 
-    circle(
-        t.x,
-        t.y,
-        t.r * 2
-    );
+    circle(t.x, t.y, t.r * 2);
 
     noFill();
     stroke(235, 230 * appear);
     strokeWeight(2);
 
-    circle(
-        t.x,
-        t.y,
-        t.r * 2
-    );
+    circle(t.x, t.y, t.r * 2);
 
     drawingContext.shadowBlur = 4;
 
@@ -1331,19 +1218,11 @@ function drawCameraFinger(v) {
     noStroke();
     fill(255, 45);
 
-    circle(
-        pointer.x,
-        pointer.y,
-        23
-    );
+    circle(pointer.x, pointer.y, 23);
 
     fill(255, 240);
 
-    circle(
-        pointer.x,
-        pointer.y,
-        9
-    );
+    circle(pointer.x, pointer.y, 9);
 
     pop();
 }
@@ -1351,19 +1230,14 @@ function drawCameraFinger(v) {
 function drawCameraProgress(v) {
     let count = camMelody.length;
 
-    let gap = min(
-        v.w * 0.035,
-        22
-    );
+    let gap = min(v.w * 0.035, 22);
 
-    let total =
-        (count - 1) * gap;
+    let total = (count - 1) * gap;
 
     let startX =
         v.x + v.w / 2 - total / 2;
 
-    let y =
-        v.y + v.h * 0.955;
+    let y = v.y + v.h * 0.955;
 
     push();
 
@@ -1373,10 +1247,9 @@ function drawCameraProgress(v) {
         if (i < camNoteIndex) {
             fill(235, 220);
 
-            drawingContext.shadowColor =
-                "white";
-
+            drawingContext.shadowColor = "white";
             drawingContext.shadowBlur = 5;
+
         } else {
             fill(180, 55);
 
@@ -1481,6 +1354,106 @@ function drawCameraConnection(v) {
     pop();
 }
 
+function drawCameraIntro(p) {
+    if (
+        !camActive ||
+        (
+            camPhase !== "loading" &&
+            camPhase !== "playing"
+        )
+    ) {
+        return false;
+    }
+
+    let elapsed = millis() - camIntroStart;
+
+    let playElapsed =
+        camPhase === "playing"
+            ? millis() - camGameStart
+            : 0;
+
+    if (playElapsed >= camIntroDuration) {
+        return false;
+    }
+
+    let progress = constrain(
+        playElapsed / camIntroDuration,
+        0,
+        1
+    );
+
+    let fadeIn = constrain(
+        elapsed / 600,
+        0,
+        1
+    );
+
+    let fadeOut = constrain(
+        (camIntroDuration - playElapsed) / 1200,
+        0,
+        1
+    );
+
+    let alpha = 235 * min(fadeIn, fadeOut);
+
+    let content = camMouseMode
+        ? "Move your mouse over the glowing circles."
+        : "Touch the glowing circles with your index finger.";
+
+    push();
+
+    textFont(bodyFont);
+    textStyle(NORMAL);
+    textAlign(CENTER, CENTER);
+
+    let size = max(
+        8,
+        min(
+            28,
+            width * 0.026,
+            p.y * 0.48
+        )
+    );
+
+    textSize(size);
+
+    while (
+        textWidth(content) > width * 0.80 &&
+        size > 8
+    ) {
+        size = max(8, size - 0.5);
+
+        textSize(size);
+    }
+
+    let x =
+        width / 2 +
+        lerp(
+            width * 0.06,
+            -width * 0.06,
+            progress
+        );
+
+    x += sin(elapsed * 0.0012) * width * 0.008;
+
+    let y = p.y * 0.5;
+
+    noStroke();
+
+    fill(235, alpha);
+
+    drawingContext.shadowColor =
+        "rgba(0,0,0,0.9)";
+
+    drawingContext.shadowBlur = 8;
+
+    text(content, x, y);
+
+    pop();
+
+    return true;
+}
+
 function getCameraHintZones(p) {
     let gap = 6;
 
@@ -1495,8 +1468,7 @@ function getCameraHintZones(p) {
             x: gap,
             y: p.y + p.h + gap,
             w: width - gap * 2,
-            h: height - p.y -
-                p.h - gap * 2
+            h: height - p.y - p.h - gap * 2
         },
         {
             x: gap,
@@ -1507,8 +1479,7 @@ function getCameraHintZones(p) {
         {
             x: p.x + p.w + gap,
             y: p.y,
-            w: width - p.x -
-                p.w - gap * 2,
+            w: width - p.x - p.w - gap * 2,
             h: p.h
         }
     ].filter(
@@ -1541,8 +1512,7 @@ function spawnCameraHint(p) {
     textSize(size);
 
     while (
-        textWidth(content) >
-        zone.w * 0.88 &&
+        textWidth(content) > zone.w * 0.88 &&
         size > 9
     ) {
         size--;
@@ -1588,8 +1558,7 @@ function updateCameraHints(p) {
 
     camHints = camHints.filter(
         hint =>
-            now - hint.born <
-            hint.duration
+            now - hint.born < hint.duration
     );
 
     if (now >= camNextHintTime) {
@@ -1662,7 +1631,6 @@ function drawCameraHints(p) {
     pop();
 }
 
-
 function startCameraDeath() {
     if (camPhase !== "playing") return;
 
@@ -1705,11 +1673,11 @@ function startCameraDeath() {
     }
 }
 
-
 function startCameraSuccess() {
     if (camPhase !== "playing") return;
 
     camPhase = "success";
+
     camEndingTime = millis();
 
     camTarget = null;
@@ -1732,8 +1700,7 @@ function startCameraSuccess() {
 }
 
 function drawCameraSuccessFade() {
-    let elapsed =
-        millis() - camEndingTime;
+    let elapsed = millis() - camEndingTime;
 
     let progress = constrain(
         (elapsed - 1000) / 1200,
@@ -1751,19 +1718,13 @@ function drawCameraSuccessFade() {
         pow(progress, 2) * 255
     );
 
-    rect(
-        0,
-        0,
-        width,
-        height
-    );
+    rect(0, 0, width, height);
 
     pop();
 }
 
 function drawCameraClueScene() {
-    let elapsed =
-        millis() - camEndingTime;
+    let elapsed = millis() - camEndingTime;
 
     drawStoryLookBackground();
     drawStoryLighting();
@@ -1782,12 +1743,7 @@ function drawCameraClueScene() {
 
     fill(0, blackFade * 255);
 
-    rect(
-        0,
-        0,
-        width,
-        height
-    );
+    rect(0, 0, width, height);
 
     let fadeIn = constrain(
         (elapsed - 700) / 1300,
@@ -1796,14 +1752,12 @@ function drawCameraClueScene() {
     );
 
     let fadeOut = constrain(
-        (camSuccessDuration - elapsed) /
-        1200,
+        (camSuccessDuration - elapsed) / 1200,
         0,
         1
     );
 
-    let alpha =
-        min(fadeIn, fadeOut) * 235;
+    let alpha = min(fadeIn, fadeOut) * 235;
 
     textFont(bodyFont);
     textStyle(NORMAL);
@@ -1833,7 +1787,6 @@ function drawCameraClueScene() {
     }
 }
 
-
 function returnCameraToSubway() {
     stopMonsterGrowl("camera");
 
@@ -1848,14 +1801,12 @@ function returnCameraToSubway() {
     cursor(ARROW);
 }
 
-
 function drawCameraEnding() {
     background(0);
 
     if (camPhase === "blackout") return;
 
-    let elapsed =
-        millis() - camEndingTime;
+    let elapsed = millis() - camEndingTime;
 
     let alpha = constrain(
         map(
@@ -1904,7 +1855,6 @@ function getCameraMenuButton() {
     };
 }
 
-
 function drawCameraMenuButton(success = false) {
     let b = getCameraMenuButton();
 
@@ -1923,9 +1873,7 @@ function drawCameraMenuButton(success = false) {
 
     noStroke();
 
-    fill(
-        hover ? 255 : 160
-    );
+    fill(hover ? 255 : 160);
 
     textSize(
         min(width * 0.03, 28)
@@ -1947,12 +1895,9 @@ function drawCameraMenuButton(success = false) {
     pop();
 }
 
-
-
 function returnCameraToMenu() {
     restartGameAfterDeath();
 }
-
 
 function cameraBranchMousePressed(p) {
     if (
@@ -1964,8 +1909,7 @@ function cameraBranchMousePressed(p) {
     }
 
     if (camPhase === "dead") {
-        let elapsed =
-            millis() - camEndingTime;
+        let elapsed = millis() - camEndingTime;
 
         if (elapsed < 1800) return;
 
@@ -1980,6 +1924,7 @@ function cameraBranchMousePressed(p) {
             )
         ) {
             playButtonSound();
+
             returnCameraToMenu();
         }
 
@@ -2002,6 +1947,7 @@ function cameraBranchMousePressed(p) {
             )
         ) {
             camPhase = "loading";
+
             enableCameraTracking();
         }
     }
@@ -2076,7 +2022,6 @@ function stopCameraBranch() {
     }
 }
 
-
 window.addEventListener(
     "keydown",
     event => {
@@ -2091,7 +2036,6 @@ window.addEventListener(
 
         if (event.code === "Escape") {
             event.preventDefault();
-
             return;
         }
 
@@ -2107,8 +2051,7 @@ window.addEventListener(
 
             camMouseMode = true;
 
-            setupCameraAudio()
-                .catch(console.error);
+            setupCameraAudio().catch(console.error);
 
             if (camPhase !== "playing") {
                 startCameraGame();
@@ -2124,11 +2067,8 @@ window.addEventListener(
 
 phoneBranchHandlers.camera = {
     start: startCameraBranch,
-
     draw: drawCameraScreen,
-
     click: cameraBranchMousePressed,
-
     stop: stopCameraBranch
 };
 
@@ -2147,16 +2087,13 @@ function drawCameraBatteryStatus(v) {
     textSize(fontSize);
 
     noStroke();
-
     fill(230);
 
     textAlign(LEFT, CENTER);
 
     text(
         "No Signal",
-
         v.x + v.w * 0.025,
-
         v.y + v.h * 0.045
     );
 
@@ -2164,9 +2101,7 @@ function drawCameraBatteryStatus(v) {
 
     text(
         getPhoneClock(),
-
         v.x + v.w * 0.5,
-
         v.y + v.h * 0.045
     );
 
@@ -2180,18 +2115,14 @@ function drawCameraBatteryStatus(v) {
 
     text(
         level + "%",
-
         v.x + v.w * 0.92,
-
         v.y + v.h * 0.045
     );
 
     let bx = v.x + v.w * 0.94;
-
     let by = v.y + v.h * 0.045;
 
     let bw = v.w * 0.035;
-
     let bh = v.h * 0.028;
 
     rectMode(CORNER);
@@ -2208,13 +2139,9 @@ function drawCameraBatteryStatus(v) {
 
     rect(
         bx,
-
         by - bh / 2,
-
         bw,
-
         bh,
-
         2
     );
 
@@ -2228,11 +2155,8 @@ function drawCameraBatteryStatus(v) {
 
     rect(
         bx + bw,
-
         by - bh * 0.2,
-
         bw * 0.10,
-
         bh * 0.4
     );
 
@@ -2242,7 +2166,6 @@ function drawCameraBatteryStatus(v) {
     ) {
         rect(
             bx + 1.5,
-
             by - bh / 2 + 1.5,
 
             max(
@@ -2250,7 +2173,9 @@ function drawCameraBatteryStatus(v) {
                 (bw - 3) * level / 100
             ),
 
-            max(0.7, bh - 3)
+            max(0.7, bh - 3),
+
+            1
         );
     }
 
