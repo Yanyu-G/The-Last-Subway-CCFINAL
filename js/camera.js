@@ -103,7 +103,9 @@ async function setupCameraAudio() {
     }
 
     camAudioPromise = (async () => {
-        camLimiter = new Tone.Limiter(-1).toDestination();
+        camLimiter = new Tone.Limiter(-1).connect(
+    getSettingPhoneAudioBus()
+);
 
         camFilter = new Tone.Filter({
             frequency: 3500,
@@ -988,7 +990,35 @@ function drawCameraLandscape() {
 
     drawingContext.clip();
 
-    drawCameraScreen(p);
+    function drawCameraScreen(p) {
+    let v = getCameraView(p);
+
+    drawCameraBackground(v);
+    drawCameraMonster(v);
+    drawCameraParticles();
+
+    if (camPhase === "playing") {
+        drawCameraTarget(v);
+        drawCameraFinger(v);
+        drawCameraProgress(v);
+    }
+
+    if (
+        camPhase === "loading" ||
+        camPhase === "error"
+    ) {
+        drawCameraConnection(v);
+    }
+
+    drawCameraBatteryStatus(v);
+
+    drawSettingBrightness(
+        v.x,
+        v.y,
+        v.w,
+        v.h
+    );
+}
 
     drawingContext.restore();
 

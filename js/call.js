@@ -119,14 +119,18 @@ function ensureCallAudioNodes() {
                 },
                 volume: callKeyVolume
             }
-        ).toDestination();
+        ).connect(
+            getSettingPhoneAudioBus()
+        );
     }
 
     if (!callWaitingSound) {
         callWaitingSound = new Tone.Player({
             loop: true,
             volume: callWaitingVolume
-        }).toDestination();
+        }).connect(
+            getSettingPhoneAudioBus()
+        );
     }
 
     if (!callMonsterSound) {
@@ -134,7 +138,9 @@ function ensureCallAudioNodes() {
             loop: false,
             volume: callMonsterVolume,
             fadeIn: 0.08
-        }).toDestination();
+        }).connect(
+            getSettingPhoneAudioBus()
+        );
     }
 
     if (!callDeathSound) {

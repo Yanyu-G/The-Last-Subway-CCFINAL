@@ -695,6 +695,9 @@ function startMenuMusic() {
 }
 
 async function playButtonSound() {
+    let usePhoneVolume =
+        gameState === "phone";
+
     try {
         await Tone.start();
 
@@ -705,9 +708,18 @@ async function playButtonSound() {
             return;
         }
 
-        if (
-            buttonSound.state === "started"
-        ) {
+        let volume = usePhoneVolume
+            ? getSettingVolume()
+            : 100;
+
+        buttonSound.mute = volume === 0;
+
+        buttonSound.volume.value =
+            volume > 0
+                ? -8 + 20 * Math.log10(volume / 100)
+                : -80;
+
+        if (buttonSound.state === "started") {
             buttonSound.restart();
 
         } else {
@@ -733,7 +745,11 @@ function stopGameDeathSound() {
     }
 }
 
+
 function resetGameProgress() {
+    if (typeof resetSettingProgress === "function") {
+        resetSettingProgress();
+    }
     if (
         typeof stopPhoneBranch === "function"
     ) {

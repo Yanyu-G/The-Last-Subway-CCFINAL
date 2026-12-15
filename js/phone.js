@@ -250,6 +250,24 @@ function drawPhoneScreen(p) {
         drawPhoneApp(p);
     }
 
+    drawSettingBrightness(
+        p.screenX,
+        p.screenY,
+        p.screenW,
+        p.screenH
+    );
+
+    if (
+        phonePage === "messages" &&
+        typeof msgInputElement !== "undefined" &&
+        msgInputElement
+    ) {
+        msgInputElement.style.opacity =
+            String(
+                getSettingBrightness() / 100
+            );
+    }
+
     drawingContext.restore();
 
     pop();
