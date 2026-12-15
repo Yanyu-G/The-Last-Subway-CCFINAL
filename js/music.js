@@ -1,6 +1,5 @@
 let musicActive = false;
 let musicPage = "library";
-let musicTab = "all";
 
 let musicScroll = 0;
 let musicMaxScroll = 0;
@@ -221,11 +220,9 @@ function startMusicBranch() {
 
     musicActive = true;
     musicPage = "library";
-    musicTab = "all";
 
     musicScroll = 0;
     musicMaxScroll = 0;
-
     musicSelected = null;
 
     musicNotice = "";
@@ -233,7 +230,6 @@ function startMusicBranch() {
 
     musicConfirmOpen = false;
     musicDraggingProgress = false;
-
     musicGlitchStart = 0;
 
     createMusicSearchInput();
@@ -260,7 +256,6 @@ function resetMusicProgress() {
     stopMusicBranch();
 
     musicAttempts = 3;
-
     musicSuccess = false;
     musicEndingTime = 0;
 
@@ -292,9 +287,7 @@ function musicText(
 
     textFont("Arial");
     textStyle(bold ? BOLD : NORMAL);
-
     textAlign(alignment, CENTER);
-
     textSize(v.w * size);
 
     noStroke();
@@ -348,6 +341,7 @@ function drawMusicBackground(v) {
     push();
 
     rectMode(CORNER);
+
     noStroke();
     fill(15);
 
@@ -383,9 +377,7 @@ function createMusicSearchInput() {
     musicSearchInput = document.createElement("input");
 
     musicSearchInput.type = "text";
-
     musicSearchInput.placeholder = "Search";
-
     musicSearchInput.autocomplete = "off";
 
     musicSearchInput.style.position = "fixed";
@@ -418,6 +410,8 @@ function createMusicSearchInput() {
                 event.key === "Escape" ||
                 event.key === "Enter"
             ) {
+                event.preventDefault();
+
                 musicSearchInput.blur();
             }
         }
@@ -491,13 +485,6 @@ function getMusicFilteredSongs() {
     let query = musicSearch.trim().toLowerCase();
 
     return musicSongs.filter(song => {
-        if (
-            musicTab === "downloaded" &&
-            song.type === "online"
-        ) {
-            return false;
-        }
-
         if (!query) return true;
 
         return (
@@ -516,10 +503,8 @@ function getMusicListArea(v) {
     };
 }
 
-function drawMusicCover(x, y, size, large = false) {
+function drawMusicCover(x, y, size) {
     push();
-
-    rectMode(CENTER);
 
     let ctx = drawingContext;
 
@@ -547,7 +532,6 @@ function drawMusicCover(x, y, size, large = false) {
     );
 
     ctx.fill();
-
     ctx.restore();
 
     noStroke();
@@ -555,9 +539,7 @@ function drawMusicCover(x, y, size, large = false) {
 
     textFont("Arial");
     textStyle(NORMAL);
-
     textAlign(CENTER, CENTER);
-
     textSize(size * 0.55);
 
     text("♪", x, y);
@@ -617,65 +599,28 @@ function drawMusicLibrary(v) {
 
     updateMusicSearchInput(v);
 
-    let allHover = musicHover(
-        v,
-        0.045,
-        0.235,
-        0.43,
-        0.065
-    );
-
-    let downloadedHover = musicHover(
-        v,
-        0.52,
-        0.235,
-        0.43,
-        0.065
-    );
-
     musicText(
         v,
         "Library",
-        0.26,
-        0.266,
-        0.048,
-        musicTab === "all" ? 255 : 145,
-        CENTER,
-        musicTab === "all"
+        0.06,
+        0.265,
+        0.055,
+        235,
+        LEFT,
+        true
     );
 
     musicText(
         v,
-        "Downloaded",
-        0.74,
-        0.266,
-        0.048,
-        musicTab === "downloaded" ? 255 : 145,
-        CENTER,
-        musicTab === "downloaded"
+        getMusicFilteredSongs().length + " Songs",
+        0.94,
+        0.265,
+        0.039,
+        145,
+        RIGHT
     );
 
-    if (allHover || downloadedHover) {
-        cursor(HAND);
-    }
-
-    push();
-
-    stroke(205);
-    strokeWeight(1.5);
-
-    let start = musicTab === "all" ? 0.06 : 0.53;
-    let end = musicTab === "all" ? 0.46 : 0.94;
-
-    line(
-        v.x + v.w * start,
-        v.y + v.h * 0.298,
-
-        v.x + v.w * end,
-        v.y + v.h * 0.298
-    );
-
-    pop();
+    drawMusicDivider(v, 0.298);
 
     drawMusicSongList(v);
 
@@ -769,7 +714,6 @@ function drawMusicSongList(v) {
             push();
 
             rectMode(CORNER);
-
             noStroke();
             fill(255, 13);
 
@@ -795,7 +739,6 @@ function drawMusicSongList(v) {
 
         textFont("Arial");
         textStyle(NORMAL);
-
         textAlign(LEFT, CENTER);
 
         noStroke();
@@ -811,8 +754,9 @@ function drawMusicSongList(v) {
         text(
             musicShortText(
                 song.title,
-                v.w * 0.59
+                v.w * 0.68
             ),
+
             tx,
             y + rowH * 0.35
         );
@@ -823,23 +767,11 @@ function drawMusicSongList(v) {
         text(
             musicShortText(
                 song.artist,
-                v.w * 0.59
+                v.w * 0.68
             ),
+
             tx,
             y + rowH * 0.67
-        );
-
-        textAlign(RIGHT, CENTER);
-
-        textSize(v.w * 0.05);
-
-        fill(155);
-
-        text(
-            song.type === "online" ? "☁" : "↓",
-
-            area.x + area.w - v.w * 0.015,
-            y + rowH * 0.5
         );
 
         stroke(48);
@@ -875,8 +807,8 @@ function drawMusicSongList(v) {
         push();
 
         rectMode(CORNER);
-        noStroke();
 
+        noStroke();
         fill(130);
 
         rect(
@@ -919,8 +851,8 @@ function drawMusicNotice(v) {
     push();
 
     rectMode(CORNER);
-
     noStroke();
+
     fill(30, alpha);
 
     rect(
@@ -935,7 +867,6 @@ function drawMusicNotice(v) {
     textSize(v.w * 0.046);
 
     textAlign(CENTER, CENTER);
-
     fill(235, alpha);
 
     text(
@@ -955,7 +886,6 @@ function openMusicSong(song) {
     stopMusicPlayback();
 
     musicSelected = song;
-
     musicPage = "player";
 
     musicCurrentTime = 0;
@@ -969,12 +899,6 @@ function openMusicSong(song) {
     }
 
     playButtonSound();
-
-    if (song.type === "online") {
-        showMusicNotice(
-            "No Internet Connection"
-        );
-    }
 }
 
 function stopMusicPlayback() {
@@ -983,6 +907,11 @@ function stopMusicPlayback() {
     if (musicPlayer) {
         try {
             musicPlayer.stop();
+        } catch (error) {
+            console.error(error);
+        }
+
+        try {
             musicPlayer.dispose();
         } catch (error) {
             console.error(error);
@@ -1005,7 +934,6 @@ function getMusicCurrentTime() {
             musicCurrentTime +
             Tone.now() -
             musicStartedAt,
-
             0,
             musicDuration
         );
@@ -1023,15 +951,21 @@ async function playSelectedMusic() {
         return;
     }
 
+    if (musicSelected.type === "correct") {
+        startMusicSuccess();
+        return;
+    }
+
     if (musicSelected.type === "online") {
         showMusicNotice(
-            "This song is not available offline."
+            "No Internet Connection"
         );
 
         return;
     }
 
     let song = musicSelected;
+
     let session = ++musicAudioSession;
 
     musicLoading = true;
@@ -1050,9 +984,17 @@ async function playSelectedMusic() {
             let player = new Tone.Player({
                 loop: false,
                 volume: -8
-            }).connect(
-                getSettingPhoneAudioBus()
-            );
+            });
+
+            if (
+                typeof getSettingPhoneAudioBus === "function"
+            ) {
+                player.connect(
+                    getSettingPhoneAudioBus()
+                );
+            } else {
+                player.toDestination();
+            }
 
             musicPlayer = player;
 
@@ -1080,12 +1022,14 @@ async function playSelectedMusic() {
             musicCurrentTime = 0;
         }
 
+        let now = Tone.now();
+
         musicPlayer.start(
-            Tone.now(),
+            now,
             musicCurrentTime
         );
 
-        musicStartedAt = Tone.now();
+        musicStartedAt = now;
 
         musicPlaying = true;
 
@@ -1132,8 +1076,22 @@ function pauseSelectedMusic() {
 }
 
 function toggleSelectedMusic() {
+    if (
+        !musicSelected ||
+        musicSuccess
+    ) {
+        return;
+    }
+
+    if (musicSelected.type === "correct") {
+        startMusicSuccess();
+
+        return;
+    }
+
     if (musicPlaying) {
         pauseSelectedMusic();
+
     } else {
         playSelectedMusic();
     }
@@ -1246,7 +1204,8 @@ function drawMusicProgress(v) {
 function seekMusic(v) {
     if (
         !musicPlayer ||
-        musicDuration <= 0
+        musicDuration <= 0 ||
+        musicLoading
     ) {
         return;
     }
@@ -1279,7 +1238,6 @@ function seekMusic(v) {
 
 function drawMusicPlayButton(v) {
     let cx = v.x + v.w * 0.5;
-
     let cy = v.y + v.h * 0.69;
 
     let size = v.w * 0.18;
@@ -1389,8 +1347,7 @@ function drawMusicPlayer(v) {
     drawMusicCover(
         v.x + v.w * 0.5,
         v.y + v.h * 0.31,
-        coverSize,
-        true
+        coverSize
     );
 
     push();
@@ -1456,6 +1413,14 @@ function drawMusicPlayer(v) {
         0.08
     );
 
+    let selectHover = musicHover(
+        v,
+        0.40,
+        0.75,
+        0.55,
+        0.08
+    );
+
     musicText(
         v,
         "Lyrics",
@@ -1464,14 +1429,6 @@ function drawMusicPlayer(v) {
         0.046,
         lyricsHover ? 255 : 180,
         CENTER
-    );
-
-    let selectHover = musicHover(
-        v,
-        0.40,
-        0.75,
-        0.55,
-        0.08
     );
 
     musicText(
@@ -1485,7 +1442,10 @@ function drawMusicPlayer(v) {
         true
     );
 
-    if (lyricsHover || selectHover) {
+    if (
+        lyricsHover ||
+        selectHover
+    ) {
         cursor(HAND);
     }
 
@@ -1583,7 +1543,7 @@ function drawMusicLyrics(v) {
             musicText(
                 v,
                 lines[i],
-                0.5 + random(-0.012, 0.012),
+                0.5,
                 0.35 + i * 0.10,
                 0.055,
                 175,
@@ -1643,7 +1603,6 @@ function drawMusicConfirmation(v) {
     rectMode(CORNER);
 
     noStroke();
-
     fill(0, 210);
 
     rect(
@@ -1733,7 +1692,10 @@ function drawMusicConfirmation(v) {
         true
     );
 
-    if (cancelHover || confirmHover) {
+    if (
+        cancelHover ||
+        confirmHover
+    ) {
         cursor(HAND);
     }
 }
@@ -1743,16 +1705,17 @@ function confirmMusicSelection() {
 
     if (!musicSelected) return;
 
-    if (musicSelected.type === "online") {
-        showMusicNotice(
-            "This song is not available offline."
-        );
+    if (musicSelected.type === "correct") {
+        startMusicSuccess();
 
         return;
     }
 
-    if (musicSelected.type === "correct") {
-        startMusicSuccess();
+    if (musicSelected.type === "online") {
+        showMusicNotice(
+            "No Internet Connection"
+        );
+
         return;
     }
 
@@ -1765,6 +1728,7 @@ function confirmMusicSelection() {
 
     if (musicAttempts <= 0) {
         startMusicDeath();
+
         return;
     }
 
@@ -1776,7 +1740,9 @@ function confirmMusicSelection() {
         " attempts left."
     );
 
-    if (typeof playMonsterGrowl === "function") {
+    if (
+        typeof playMonsterGrowl === "function"
+    ) {
         playMonsterGrowl(
             "music",
             -6,
@@ -1790,32 +1756,35 @@ function confirmMusicSelection() {
 function drawMusicGlitch(v) {
     if (!musicGlitchStart) return;
 
-    let elapsed = millis() - musicGlitchStart;
+    let elapsed =
+        millis() - musicGlitchStart;
 
     if (elapsed >= musicGlitchDuration) {
         musicGlitchStart = 0;
+
         return;
     }
 
-    let strength = 1 -
-        elapsed / musicGlitchDuration;
+    let strength =
+        1 - elapsed / musicGlitchDuration;
 
     push();
 
     rectMode(CORNER);
+
     noStroke();
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 4; i++) {
         fill(
-            random(80, 230),
-            random(10, 80) * strength
+            160,
+            30 * strength
         );
 
         rect(
             v.x,
             v.y + random(0, v.h),
             v.w,
-            random(1, 8)
+            random(1, 5)
         );
     }
 
@@ -1824,7 +1793,6 @@ function drawMusicGlitch(v) {
 
 function startMusicDeath() {
     stopMusicPlayback();
-
     removeMusicSearchInput();
 
     musicPage = "death";
@@ -1835,11 +1803,15 @@ function startMusicDeath() {
 
     saveGame("story");
 
-    if (typeof stopMonsterGrowl === "function") {
+    if (
+        typeof stopMonsterGrowl === "function"
+    ) {
         stopMonsterGrowl();
     }
 
-    if (typeof stopStoryAudio === "function") {
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
         stopStoryAudio();
     }
 
@@ -1849,6 +1821,7 @@ function startMusicDeath() {
     ) {
         try {
             gameDeathSound.start();
+
         } catch (error) {
             console.error(error);
         }
@@ -1858,7 +1831,8 @@ function startMusicDeath() {
 function drawMusicDeath() {
     background(0);
 
-    let elapsed = millis() - musicEndingTime;
+    let elapsed =
+        millis() - musicEndingTime;
 
     if (elapsed < 1500) return;
 
@@ -1872,7 +1846,6 @@ function drawMusicDeath() {
 
     textFont(titleFont);
     textStyle(NORMAL);
-
     textAlign(CENTER, CENTER);
 
     textSize(
@@ -1880,7 +1853,6 @@ function drawMusicDeath() {
     );
 
     noStroke();
-
     fill(225, alpha);
 
     text(
@@ -1928,131 +1900,51 @@ function drawMusicDeath() {
 }
 
 function startMusicSuccess() {
+    if (musicSuccess) {
+        return;
+    }
+
+    if (
+        typeof startEnding !== "function"
+    ) {
+        console.error(
+            "ending.js is not loaded."
+        );
+
+        showMusicNotice(
+            "Ending unavailable."
+        );
+
+        return;
+    }
+
+    musicSuccess = true;
+
+    musicConfirmOpen = false;
+    musicDraggingProgress = false;
+
+    musicPage = "success";
+    musicEndingTime = millis();
+
     stopMusicPlayback();
 
     removeMusicSearchInput();
 
-    musicSuccess = true;
-
-    musicPage = "success";
-
-    musicEndingTime = millis();
-
     stopBatterySystem();
 
-    if (typeof stopMonsterGrowl === "function") {
+    if (
+        typeof stopMonsterGrowl === "function"
+    ) {
         stopMonsterGrowl();
     }
 
-    if (typeof stopStoryAudio === "function") {
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
         stopStoryAudio();
     }
 
-    if (typeof startEnding === "function") {
-        startEnding();
-
-    } else {
-        startMusicTemporaryEnding();
-    }
-}
-
-let musicTemporaryEndingPlayer = null;
-
-async function startMusicTemporaryEnding() {
-    try {
-        await Tone.start();
-
-        musicTemporaryEndingPlayer = new Tone.Player({
-            loop: true,
-            volume: -6
-        }).toDestination();
-
-        let player = musicTemporaryEndingPlayer;
-
-        await player.load(
-            "./assets/playlist/star.mp3"
-        );
-
-        if (
-            musicTemporaryEndingPlayer === player &&
-            musicSuccess
-        ) {
-            player.start();
-        }
-
-    } catch (error) {
-        console.error(error);
-    }
-}
-
-function stopMusicTemporaryEnding() {
-    if (!musicTemporaryEndingPlayer) return;
-
-    try {
-        musicTemporaryEndingPlayer.stop();
-        musicTemporaryEndingPlayer.dispose();
-    } catch (error) {
-        console.error(error);
-    }
-
-    musicTemporaryEndingPlayer = null;
-}
-
-function drawMusicTemporaryEnding() {
-    let elapsed = millis() - musicEndingTime;
-
-    let progress = constrain(
-        elapsed / 6500,
-        0,
-        1
-    );
-
-    background(
-        lerp(0, 255, progress)
-    );
-
-    if (elapsed >= 6500) {
-        push();
-
-        textFont(bodyFont);
-        textSize(
-            min(width * 0.025, 28)
-        );
-
-        textAlign(CENTER, CENTER);
-
-        noStroke();
-        fill(55);
-
-        text(
-            "I remember now...",
-            width / 2,
-            height * 0.48
-        );
-
-        textSize(
-            min(width * 0.022, 24)
-        );
-
-        text(
-            "BACK TO MENU",
-            width / 2,
-            height * 0.72
-        );
-
-        if (
-            insideButton(
-                width / 2,
-                height * 0.72,
-                300,
-                60
-            )
-        ) {
-            cursor(HAND);
-        }
-
-        pop();
-    }
+    startEnding();
 }
 
 function isMusicLocked() {
@@ -2063,15 +1955,13 @@ function isMusicLocked() {
 }
 
 function drawMusicFullScreen() {
-    if (!musicActive) return false;
+    if (!musicActive) {
+        return false;
+    }
 
     if (musicPage === "death") {
         drawMusicDeath();
-        return true;
-    }
 
-    if (musicPage === "success") {
-        drawMusicTemporaryEnding();
         return true;
     }
 
@@ -2120,6 +2010,7 @@ function musicMousePressed(p) {
             )
         ) {
             resetMusicProgress();
+
             restartGameAfterDeath();
         }
 
@@ -2127,28 +2018,6 @@ function musicMousePressed(p) {
     }
 
     if (musicPage === "success") {
-        if (
-            millis() - musicEndingTime >= 6500 &&
-            insideButton(
-                width / 2,
-                height * 0.72,
-                300,
-                60
-            )
-        ) {
-            stopMusicTemporaryEnding();
-
-            saveGame("story");
-
-            resetMusicProgress();
-
-            closePhoneApp();
-
-            gameState = "menu";
-
-            updateMenuMusic();
-        }
-
         return;
     }
 
@@ -2193,40 +2062,6 @@ function musicMousePressed(p) {
     }
 
     if (musicPage === "library") {
-        if (
-            musicHover(
-                v,
-                0.045,
-                0.235,
-                0.43,
-                0.065
-            )
-        ) {
-            musicTab = "all";
-            musicScroll = 0;
-
-            playButtonSound();
-
-            return;
-        }
-
-        if (
-            musicHover(
-                v,
-                0.52,
-                0.235,
-                0.43,
-                0.065
-            )
-        ) {
-            musicTab = "downloaded";
-            musicScroll = 0;
-
-            playButtonSound();
-
-            return;
-        }
-
         let area = getMusicListArea(v);
 
         if (
@@ -2334,11 +2169,17 @@ function musicMousePressed(p) {
                 0.08
             )
         ) {
-            if (
-                musicSelected?.type === "online"
-            ) {
+            if (!musicSelected) return;
+
+            if (musicSelected.type === "correct") {
+                startMusicSuccess();
+
+                return;
+            }
+
+            if (musicSelected.type === "online") {
                 showMusicNotice(
-                    "This song is not available offline."
+                    "No Internet Connection"
                 );
 
                 return;
@@ -2428,10 +2269,7 @@ function musicMouseWheel(p, event) {
 
 window.addEventListener(
     "pagehide",
-    () => {
-        stopMusicBranch();
-        stopMusicTemporaryEnding();
-    }
+    stopMusicBranch
 );
 
 phoneBranchHandlers.music = {
