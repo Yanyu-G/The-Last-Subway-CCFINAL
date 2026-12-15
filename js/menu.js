@@ -1,4 +1,3 @@
-
 let titleFont = "Boredom";
 let bodyFont = "Corose";
 let phoneFont = "monospace";
@@ -159,6 +158,12 @@ function draw() {
 
         case "gameOver":
             drawGameOver();
+            break;
+
+        case "ending":
+            if (typeof drawEnding === "function") {
+                drawEnding();
+            }
             break;
     }
 
@@ -517,6 +522,16 @@ function mousePressed() {
 
     if (!fontReady) return;
 
+    if (gameState === "ending") {
+        if (
+            typeof endingMousePressed === "function"
+        ) {
+            endingMousePressed();
+        }
+
+        return;
+    }
+
     if (gameState === "gameOver") {
         gameOverMousePressed();
 
@@ -708,9 +723,11 @@ async function playButtonSound() {
             return;
         }
 
-        let volume = usePhoneVolume
-            ? getSettingVolume()
-            : 100;
+        let volume =
+            usePhoneVolume &&
+            typeof getSettingVolume === "function"
+                ? getSettingVolume()
+                : 100;
 
         buttonSound.mute = volume === 0;
 
@@ -745,11 +762,31 @@ function stopGameDeathSound() {
     }
 }
 
-
 function resetGameProgress() {
-    if (typeof resetSettingProgress === "function") {
+    if (
+        typeof stopMusicTemporaryEnding === "function"
+    ) {
+        stopMusicTemporaryEnding();
+    }
+
+    if (
+        typeof stopEnding === "function"
+    ) {
+        stopEnding();
+    }
+
+    if (
+        typeof resetMusicProgress === "function"
+    ) {
+        resetMusicProgress();
+    }
+
+    if (
+        typeof resetSettingProgress === "function"
+    ) {
         resetSettingProgress();
     }
+
     if (
         typeof stopPhoneBranch === "function"
     ) {
@@ -766,6 +803,12 @@ function resetGameProgress() {
         typeof resetMessagesProgress === "function"
     ) {
         resetMessagesProgress();
+    }
+
+    if (
+        typeof stopPhotosBranch === "function"
+    ) {
+        stopPhotosBranch();
     }
 
     if (
@@ -788,11 +831,7 @@ function resetGameProgress() {
 
     resetBatterySystem();
 
-    if (
-        typeof phoneBattery !== "undefined"
-    ) {
-        phoneBattery = getPhoneBattery();
-    }
+    phoneBattery = getPhoneBattery();
 
     if (
         typeof storyPhonePickedUp !== "undefined"
@@ -801,15 +840,15 @@ function resetGameProgress() {
     }
 
     if (
-        typeof storyPhoneGlow !== "undefined"
-    ) {
-        storyPhoneGlow = 0;
-    }
-
-    if (
         typeof storyPhoneHover !== "undefined"
     ) {
         storyPhoneHover = false;
+    }
+
+    if (
+        typeof storyPhoneGlow !== "undefined"
+    ) {
+        storyPhoneGlow = 0;
     }
 
     stopGameDeathSound();
@@ -870,6 +909,12 @@ function loadGame() {
         }
 
         stopGameDeathSound();
+
+        if (
+            typeof stopMusicTemporaryEnding === "function"
+        ) {
+            stopMusicTemporaryEnding();
+        }
 
         startStory();
 
@@ -964,11 +1009,25 @@ function isBranchDeathActive() {
         return true;
     }
 
+    if (
+        phonePage === "music" &&
+        typeof musicPage !== "undefined" &&
+        (
+            musicPage === "death" ||
+            musicPage === "success"
+        )
+    ) {
+        return true;
+    }
+
     return false;
 }
 
 function isGameInteractionLocked() {
-    if (gameState === "gameOver") {
+    if (
+        gameState === "gameOver" ||
+        gameState === "ending"
+    ) {
         return true;
     }
 
@@ -1005,6 +1064,14 @@ function isGameInteractionLocked() {
     }
 
     if (
+        phonePage === "music" &&
+        typeof isMusicLocked === "function" &&
+        isMusicLocked()
+    ) {
+        return true;
+    }
+
+    if (
         typeof isPhoneInteractionLocked === "function" &&
         isPhoneInteractionLocked()
     ) {
@@ -1026,6 +1093,22 @@ function keyPressed() {
             typeof msgBlurInput === "function"
         ) {
             msgBlurInput();
+
+            return false;
+        }
+
+        return;
+    }
+
+    if (
+        gameState === "phone" &&
+        phonePage === "music" &&
+        typeof musicSearchInput !== "undefined" &&
+        musicSearchInput &&
+        document.activeElement === musicSearchInput
+    ) {
+        if (keyCode === ESCAPE) {
+            musicSearchInput.blur();
 
             return false;
         }
@@ -1072,6 +1155,12 @@ function keyPressed() {
         typeof stopStoryAudio === "function"
     ) {
         stopStoryAudio();
+    }
+
+    if (
+        typeof stopMusicTemporaryEnding === "function"
+    ) {
+        stopMusicTemporaryEnding();
     }
 
     gameState = "menu";
@@ -1121,7 +1210,10 @@ function drawBatteryWarning() {
 }
 
 function startBatteryGameOver() {
-    if (gameState === "gameOver") {
+    if (
+        gameState === "gameOver" ||
+        gameState === "ending"
+    ) {
         return;
     }
 
@@ -1152,6 +1244,12 @@ function startBatteryGameOver() {
         typeof stopStoryAudio === "function"
     ) {
         stopStoryAudio();
+    }
+
+    if (
+        typeof stopMusicTemporaryEnding === "function"
+    ) {
+        stopMusicTemporaryEnding();
     }
 
     stopGameDeathSound();
