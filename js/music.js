@@ -1118,17 +1118,22 @@ async function playSelectedMusic() {
         return;
     }
 
-    if (
-        musicSelected.type === "correct"
-    ) {
+    if (musicSelected.type === "correct") {
         startMusicSuccess();
-
         return;
     }
 
-    if (
-        musicSelected.type === "online"
-    ) {
+    if (musicSelected.type === "online") {
+        musicAttempts = max(
+            0,
+            musicAttempts - 1
+        );
+
+        if (musicAttempts <= 0) {
+            startMusicDeath();
+            return;
+        }
+
         showMusicNotice(
             "No Internet Connection"
         );
@@ -1138,8 +1143,7 @@ async function playSelectedMusic() {
 
     let song = musicSelected;
 
-    let session =
-        ++musicAudioSession;
+    let session = ++musicAudioSession;
 
     musicLoading = true;
 
@@ -1154,11 +1158,10 @@ async function playSelectedMusic() {
         }
 
         if (!musicPlayer) {
-            let player =
-                new Tone.Player({
-                    loop: false,
-                    volume: -8
-                });
+            let player = new Tone.Player({
+                loop: false,
+                volume: -8
+            });
 
             if (
                 typeof getSettingPhoneAudioBus === "function"
@@ -1196,21 +1199,6 @@ async function playSelectedMusic() {
             );
         }
 
-        if (!musicSelectionCounted) {
-            musicSelectionCounted = true;
-
-            musicAttempts = max(
-                0,
-                musicAttempts - 1
-            );
-
-            if (musicAttempts <= 0) {
-                startMusicDeath();
-
-                return;
-            }
-        }
-
         if (
             musicCurrentTime >=
             musicDuration - 0.05
@@ -1222,13 +1210,26 @@ async function playSelectedMusic() {
 
         musicPlayer.start(
             now,
-
             musicCurrentTime
         );
 
         musicStartedAt = now;
 
         musicPlaying = true;
+
+        if (!musicSelectionCounted) {
+            musicSelectionCounted = true;
+
+            musicAttempts = max(
+                0,
+                musicAttempts - 1
+            );
+
+            if (musicAttempts <= 0) {
+                startMusicDeath();
+                return;
+            }
+        }
 
         if (song.type === "corrupted") {
             musicGlitchStart = millis();
@@ -1242,8 +1243,7 @@ async function playSelectedMusic() {
         console.error(error);
 
         if (
-            session ===
-            musicAudioSession
+            session === musicAudioSession
         ) {
             stopMusicPlayback();
 
@@ -1254,8 +1254,7 @@ async function playSelectedMusic() {
 
     } finally {
         if (
-            session ===
-            musicAudioSession
+            session === musicAudioSession
         ) {
             musicLoading = false;
         }

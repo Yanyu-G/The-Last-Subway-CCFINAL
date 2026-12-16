@@ -1357,31 +1357,21 @@ function drawCameraConnection(v) {
 
 function drawCameraIntro(p) {
     if (
-        !camActive ||
-        (
-            camPhase !== "loading" &&
-            camPhase !== "playing"
-        )
+        !camActive || !p ||
+        (camPhase !== "loading" && camPhase !== "playing")
     ) {
         return false;
     }
 
     let elapsed = millis() - camIntroStart;
 
-    let playElapsed =
-        camPhase === "playing"
-            ? millis() - camGameStart
-            : 0;
+    let playElapsed = camPhase === "playing"
+        ? millis() - camGameStart
+        : 0;
 
     if (playElapsed >= camIntroDuration) {
         return false;
     }
-
-    let progress = constrain(
-        playElapsed / camIntroDuration,
-        0,
-        1
-    );
 
     let fadeIn = constrain(
         elapsed / 600,
@@ -1395,7 +1385,7 @@ function drawCameraIntro(p) {
         1
     );
 
-    let alpha = 235 * min(fadeIn, fadeOut);
+    let alpha = 220 * min(fadeIn, fadeOut);
 
     let content = camMouseMode
         ? "Move your mouse over the glowing circles."
@@ -1410,43 +1400,40 @@ function drawCameraIntro(p) {
     let size = max(
         8,
         min(
-            28,
+            30,
             width * 0.026,
-            p.y * 0.48
+            p.y - 10
         )
     );
 
     textSize(size);
 
     while (
-        textWidth(content) > width * 0.80 &&
+        textWidth(content) > width * 0.88 &&
         size > 8
     ) {
         size = max(8, size - 0.5);
-
         textSize(size);
     }
 
-    let x =
-        width / 2 +
-        lerp(
-            width * 0.06,
-            -width * 0.06,
-            progress
-        );
+    let x = p.x + p.w / 2;
 
-    x += sin(elapsed * 0.0012) * width * 0.008;
+    let drift =
+        sin(elapsed * 0.002) * 1.5;
 
-    let y = p.y * 0.5;
+    let y = max(
+        size / 2 + 2,
+        p.y - size / 2 - 6 + drift
+    );
 
     noStroke();
 
-    fill(235, alpha);
+    fill(225, alpha);
 
     drawingContext.shadowColor =
-        "rgba(0,0,0,0.9)";
+        "rgba(230,230,230,0.2)";
 
-    drawingContext.shadowBlur = 8;
+    drawingContext.shadowBlur = 4;
 
     text(content, x, y);
 
