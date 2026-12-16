@@ -1,5 +1,4 @@
-
-const batteryInitialLevel = 8;
+const batteryInitialLevel = 5;
 const batteryDrainInterval = 120000;
 
 const batteryStorageKey = "lastSubwayBatteryStart";
