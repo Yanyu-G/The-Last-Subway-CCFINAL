@@ -311,11 +311,32 @@ let msgContacts = [
             ),
 
             makeMessage(
-                "12/17",
-                "10:41 PM",
-                "Mom",
-                "Did you get on the subway yet?"
-            )
+    "12/17",
+    "10:28 PM",
+    "You",
+    "I'm exhausted. Haven't been sleeping much lately."
+),
+
+makeMessage(
+    "12/17",
+    "10:32 PM",
+    "Mom",
+    "Remember that little star song I used to sing you to sleep? You always asked me to sing it again."
+),
+
+makeMessage(
+    "12/17",
+    "10:33 PM",
+    "Mom",
+    "I think you still have it in your music library. Maybe it'll help you sleep."
+),
+
+makeMessage(
+    "12/17",
+    "10:41 PM",
+    "Mom",
+    "Did you get on the subway yet?"
+)
         ]
     },
 
