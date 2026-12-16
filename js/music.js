@@ -2171,11 +2171,9 @@ function startMusicSuccess() {
 
     musicEndingTime = millis();
 
-    stopMusicPlayback();
+stopMusicPlayback();
 
-    removeMusicSearchInput();
-
-    stopBatterySystem();
+removeMusicSearchInput();
 
     if (
         typeof stopMonsterGrowl === "function"
