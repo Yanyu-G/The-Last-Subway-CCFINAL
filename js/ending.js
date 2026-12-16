@@ -8,7 +8,8 @@ let endingConfig = {
     minPlayTime: 14000,
     beatSeconds: 0.46,
     phoneRiseTime: 1600,
-    phoneSettleTime: 650
+    phoneSettleTime: 650,
+    starFadeTime: 2500
 };
 
 let endingActive = false;
@@ -59,6 +60,8 @@ let endingHandId = 0;
 let endingPhraseUntil = 0;
 let endingLastStar = 0;
 let endingNebula = null;
+let endingMemoryIllustration = null;
+let endingMemoryIllustrationLoading = false;
 let endingMemory = [
     "When I was little, Mom used to sing me to sleep.",
     "It was always this song.",
@@ -128,6 +131,7 @@ function startEnding() {
     endingMouseMode = false;
     endingParticles = [];
     endingGenerateStars();
+    endingLoadMemoryIllustration();
     endingDust = [];
     endingFirstTouch = -1;
     endingNextNoteTime = 0;
@@ -466,9 +470,11 @@ function endingUpdate() {
             if(endingStarsDone>=Math.min(endingConfig.requiredStars,endingStarLayout.length)&&t>=endingConfig.minPlayTime) {
                 stopEndingTracking();
                 endingResumeVoice();
-                endingSetPhase("memory");
+                endingSetPhase("starFade");
             } else endingStartPhrase();
         }
+    } else if (endingPhase === "starFade" && t >= endingConfig.starFadeTime) {
+        endingSetPhase("memory");
     } else if (endingPhase === "memory") {
         if (t >= 9000 && endingPlayer && endingVoiceStarted) {
             endingPlayer.volume.value = lerp(-10, -42, endingClamp((t - 9000) / 8000));
@@ -721,8 +727,42 @@ function endingDrawReach() {
     endingDrawTrackingHint(); endingDrawPointer();
 }
 
+function endingLoadMemoryIllustration() {
+    if (endingMemoryIllustration || endingMemoryIllustrationLoading) return;
+    endingMemoryIllustrationLoading = true;
+    loadImage(
+        "./assets/image_play/mom_me.jpg",
+        img => {
+            endingMemoryIllustration = img;
+            endingMemoryIllustrationLoading = false;
+        },
+        error => {
+            endingMemoryIllustrationLoading = false;
+            console.error("Memory illustration failed to load:", error);
+        }
+    );
+}
+
+function endingDrawMemoryIllustration(elapsed) {
+    if (!endingMemoryIllustration || !endingMemoryIllustration.width || !endingMemoryIllustration.height) return;
+    let alpha = 255 * min(
+        endingEase((elapsed - 1000) / 1600),
+        endingEase((15000 - elapsed) / 1400)
+    );
+    if (alpha <= 0) return;
+    let scaleValue = min(width / endingMemoryIllustration.width, height / endingMemoryIllustration.height);
+    let w = endingMemoryIllustration.width * scaleValue;
+    let h = endingMemoryIllustration.height * scaleValue;
+    push();
+    imageMode(CORNER);
+    tint(255, alpha);
+    image(endingMemoryIllustration, (width - w) / 2, height - h, w, h);
+    pop();
+}
+
 function endingDrawMemory() {
     background(0);
+    endingDrawMemoryIllustration(endingElapsed());
     let t=endingElapsed()-1000;
     let durations=[5000,4000,5000];
     for (let i=0;i<endingMemory.length;i++) {
@@ -807,6 +847,10 @@ function drawEnding() {
     cursor(ARROW); background(0);
     if(["loading","intro"].includes(endingPhase)) endingDrawIntro();
     else if(endingPhase==="stars") endingDrawConstellation();
+    else if(endingPhase==="starFade") {
+        endingDrawConstellation();
+        endingOverlay(0, endingEase(endingElapsed()/endingConfig.starFadeTime)*255);
+    }
     else if(endingPhase==="reach") endingDrawReach();
     else if(endingPhase==="memory") endingDrawMemory();
     else if(endingPhase==="wake") endingDrawReality();
