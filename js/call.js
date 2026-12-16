@@ -1,4 +1,3 @@
-
 let callPage = "recents";
 let callPhase = "idle";
 
@@ -34,6 +33,9 @@ let callMonsterVolume = -5;
 let callDeathVolume = -4;
 
 let callSession = 0;
+
+let callSpecialAudio = null;
+let callSpecialStatus = "";
 
 let callContacts = [
     {
@@ -103,6 +105,284 @@ let callKeyFrequencies = {
     "#": [941, 1477]
 };
 
+function getCallRoute() {
+    let name = callContactName.trim().toLowerCase();
+
+    let number = callContactNumber.replace(/\D/g, "");
+
+    if (
+        name === "mom" ||
+        number === "5550101"
+    ) {
+        return "mom";
+    }
+
+    if (
+        name === "hospital" ||
+        number === "5550103" ||
+        number === "911"
+    ) {
+        return "echo";
+    }
+
+    return "monster";
+}
+
+function disposeCallSpecialAudio(audio) {
+    if (!audio) return;
+
+    if (audio.mic) {
+        try {
+            audio.mic.close();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    if (audio.player) {
+        try {
+            if (audio.player.state === "started") {
+                audio.player.stop();
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    for (let node of audio.nodes.reverse()) {
+        try {
+            node.dispose();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    audio.nodes = [];
+}
+
+function stopCallSpecialAudio() {
+    let audio = callSpecialAudio;
+
+    callSpecialAudio = null;
+    callSpecialStatus = "";
+
+    disposeCallSpecialAudio(audio);
+}
+
+async function startCallSpecialAudio(route) {
+    stopCallSpecialAudio();
+
+    let session = callSession;
+
+    let audio = {
+        nodes: [],
+        mic: null,
+        player: null,
+        filter: null,
+        delay: null,
+        waveform: null
+    };
+
+    callSpecialAudio = audio;
+
+    let valid = () =>
+        callActive &&
+        callPhase === "connected" &&
+        session === callSession &&
+        callSpecialAudio === audio;
+
+    let own = node => {
+        audio.nodes.push(node);
+
+        return node;
+    };
+
+    callSpecialStatus =
+        route === "echo"
+            ? "Connecting microphone..."
+            : "Connecting...";
+
+    try {
+        await Tone.start();
+
+        if (!valid()) return;
+
+        let limiter = own(
+            new Tone.Limiter(-6)
+        ).connect(
+            getSettingPhoneAudioBus()
+        );
+
+        let output = own(
+            new Tone.Volume(
+                route === "echo" ? -18 : -12
+            )
+        ).connect(limiter);
+
+        audio.waveform = own(
+            new Tone.Waveform(1024)
+        );
+
+        output.connect(audio.waveform);
+
+        if (route === "mom") {
+            let tremolo = own(
+                new Tone.Tremolo({
+                    frequency: 1.8,
+                    depth: 0.28,
+                    wet: 0.65
+                })
+            ).connect(output).start();
+
+            let echo = own(
+                new Tone.FeedbackDelay({
+                    delayTime: 0.35,
+                    feedback: 0.24,
+                    wet: 0.23
+                })
+            ).connect(tremolo);
+
+            let filter = own(
+                new Tone.Filter(
+                    1800,
+                    "lowpass"
+                )
+            ).connect(echo);
+
+            let vibrato = own(
+                new Tone.Vibrato({
+                    frequency: 2.5,
+                    depth: 0.15,
+                    wet: 0.45
+                })
+            ).connect(filter);
+
+            audio.player = own(
+                new Tone.Player({
+                    loop: true,
+                    fadeIn: 0.3
+                })
+            ).connect(vibrato);
+
+            await audio.player.load(
+                "./assets/playlist/star.mp3"
+            );
+
+            if (!valid()) {
+                disposeCallSpecialAudio(audio);
+
+                return;
+            }
+
+            audio.player.start();
+
+            callSpecialStatus = "";
+
+        } else {
+            audio.delay = own(
+                new Tone.FeedbackDelay({
+                    delayTime: 0.8,
+                    feedback: 0.45,
+                    wet: 1
+                })
+            ).connect(output);
+
+            audio.filter = own(
+                new Tone.Filter(
+                    1500,
+                    "lowpass"
+                )
+            ).connect(audio.delay);
+
+            let pitch = own(
+                new Tone.PitchShift(-6)
+            ).connect(audio.filter);
+
+            audio.mic = own(
+                new Tone.UserMedia()
+            );
+
+            let mic = audio.mic;
+
+            await mic.open();
+
+            if (!valid()) {
+                try {
+                    mic.close();
+                } catch (error) {
+                    console.error(error);
+                }
+
+                disposeCallSpecialAudio(audio);
+
+                return;
+            }
+
+            mic.connect(pitch);
+
+            callSpecialStatus =
+                "Speak into your microphone.";
+        }
+
+    } catch (error) {
+        console.error(error);
+
+        if (valid()) {
+            stopCallSpecialAudio();
+
+            callSpecialStatus =
+                route === "echo"
+                    ? "Microphone unavailable"
+                    : "Audio unavailable";
+
+        } else {
+            disposeCallSpecialAudio(audio);
+        }
+    }
+}
+
+function hangUpSpecialCall() {
+    callSession++;
+
+    stopCallSpecialAudio();
+    stopCallRing();
+
+    callPhase = "idle";
+    callPage = "recents";
+
+    callNumber = "";
+
+    callWaitingStartedTime = -1;
+
+    cursor(ARROW);
+}
+
+function updateCallSpecialAudio() {
+    let audio = callSpecialAudio;
+
+    if (!audio) return;
+
+    let t =
+        (millis() - callConnectedTime) / 1000;
+
+    if (
+        audio.player &&
+        audio.player.state === "started"
+    ) {
+        audio.player.playbackRate =
+            1 +
+            0.035 * Math.sin(t * 1.6) +
+            0.012 * Math.sin(t * 4.1);
+    }
+
+    if (audio.filter && audio.delay) {
+        audio.filter.frequency.rampTo(
+            1500 + 350 * Math.sin(t * 0.9),
+            0.15
+        );
+    }
+}
+
 function ensureCallAudioNodes() {
     if (!callRingSynth) {
         callRingSynth = new Tone.PolySynth(
@@ -111,12 +391,14 @@ function ensureCallAudioNodes() {
                 oscillator: {
                     type: "sine"
                 },
+
                 envelope: {
                     attack: 0.005,
                     decay: 0.05,
                     sustain: 0.8,
                     release: 0.05
                 },
+
                 volume: callKeyVolume
             }
         ).connect(
@@ -205,6 +487,7 @@ async function setupCallAudio() {
 
     try {
         await callAudioPromise;
+
     } finally {
         callAudioPromise = null;
     }
@@ -250,7 +533,9 @@ function drawCallScreen(p) {
     push();
 
     rectMode(CORNER);
+
     noStroke();
+
     fill(17, 245);
 
     rect(
@@ -265,6 +550,7 @@ function drawCallScreen(p) {
     if (callPhase === "idle") {
         if (callPage === "recents") {
             drawCallRecents(v);
+
         } else if (callPage === "keypad") {
             drawCallKeypad(v);
         }
@@ -284,9 +570,11 @@ function drawCallTitle(v, label) {
 
     textFont("Arial");
     textStyle(BOLD);
+
     textAlign(LEFT, CENTER);
 
     noStroke();
+
     fill(235);
 
     textSize(v.w * 0.105);
@@ -303,8 +591,12 @@ function drawCallTitle(v, label) {
 function getCallContactButton(v, index) {
     return {
         x: v.x + v.w * 0.5,
-        y: v.y + v.h * (0.255 + index * 0.103),
+
+        y: v.y + v.h *
+            (0.255 + index * 0.103),
+
         w: v.w * 0.91,
+
         h: v.h * 0.095
     };
 }
@@ -312,12 +604,21 @@ function getCallContactButton(v, index) {
 function drawCallRecents(v) {
     drawCallTitle(v, "Recents");
 
-    for (let i = 0; i < callContacts.length; i++) {
+    for (
+        let i = 0;
+        i < callContacts.length;
+        i++
+    ) {
         let contact = callContacts[i];
-        let b = getCallContactButton(v, i);
+
+        let b =
+            getCallContactButton(v, i);
 
         let hover = insideButton(
-            b.x, b.y, b.w, b.h
+            b.x,
+            b.y,
+            b.w,
+            b.h
         );
 
         push();
@@ -326,21 +627,30 @@ function drawCallRecents(v) {
 
         if (hover) {
             noStroke();
+
             fill(255, 13);
 
-            rect(b.x, b.y, b.w, b.h, 4);
+            rect(
+                b.x,
+                b.y,
+                b.w,
+                b.h,
+                4
+            );
 
             cursor(HAND);
         }
 
         textFont("Arial");
         textStyle(NORMAL);
+
         textAlign(LEFT, CENTER);
 
         noStroke();
 
         if (contact.missed) {
             fill(190, 120, 120);
+
         } else {
             fill(230);
         }
@@ -349,34 +659,45 @@ function drawCallRecents(v) {
 
         text(
             contact.name,
+
             v.x + v.w * 0.07,
+
             b.y - v.h * 0.017
         );
 
         fill(145);
+
         textSize(v.w * 0.035);
 
         text(
             contact.type,
+
             v.x + v.w * 0.07,
+
             b.y + v.h * 0.023
         );
 
         textAlign(RIGHT, CENTER);
 
         fill(155);
+
         textSize(v.w * 0.034);
 
         text(
             contact.time,
+
             v.x + v.w * 0.80,
+
             b.y - v.h * 0.010
         );
 
         drawCallSmallPhoneIcon(
             v.x + v.w * 0.89,
+
             b.y,
+
             v.w * 0.055,
+
             hover ? 255 : 175
         );
 
@@ -385,8 +706,11 @@ function drawCallRecents(v) {
 
         line(
             v.x + v.w * 0.07,
+
             b.y + b.h / 2,
+
             v.x + v.w * 0.95,
+
             b.y + b.h / 2
         );
 
@@ -395,14 +719,19 @@ function drawCallRecents(v) {
 }
 
 function drawCallSmallPhoneIcon(
-    x, y, size, brightness = 230
+    x,
+    y,
+    size,
+    brightness = 230
 ) {
     push();
 
     translate(x, y);
+
     scale(size / 100);
 
     noStroke();
+
     fill(brightness);
 
     beginShape();
@@ -429,6 +758,7 @@ function drawCallSmallPhoneIcon(
 
 function getCallKeyButton(v, index) {
     let col = index % 3;
+
     let row = floor(index / 3);
 
     let size = min(
@@ -437,8 +767,12 @@ function getCallKeyButton(v, index) {
     );
 
     return {
-        x: v.x + v.w * (0.23 + col * 0.27),
-        y: v.y + v.h * (0.325 + row * 0.105),
+        x: v.x + v.w *
+            (0.23 + col * 0.27),
+
+        y: v.y + v.h *
+            (0.325 + row * 0.105),
+
         size
     };
 }
@@ -450,9 +784,11 @@ function drawCallKeypad(v) {
 
     textFont("Arial");
     textStyle(NORMAL);
+
     textAlign(CENTER, CENTER);
 
     noStroke();
+
     fill(235);
 
     let numberSize = v.w * 0.105;
@@ -460,27 +796,40 @@ function drawCallKeypad(v) {
     textSize(numberSize);
 
     while (
-        textWidth(callNumber) > v.w * 0.86 &&
+        textWidth(callNumber) >
+        v.w * 0.86 &&
+
         numberSize > v.w * 0.045
     ) {
         numberSize *= 0.95;
+
         textSize(numberSize);
     }
 
     text(
         callNumber,
+
         v.x + v.w * 0.5,
+
         v.y + v.h * 0.225
     );
 
     pop();
 
-    for (let i = 0; i < callKeys.length; i++) {
+    for (
+        let i = 0;
+        i < callKeys.length;
+        i++
+    ) {
         let key = callKeys[i];
+
         let b = getCallKeyButton(v, i);
 
         let hover = dist(
-            mouseX, mouseY, b.x, b.y
+            mouseX,
+            mouseY,
+            b.x,
+            b.y
         ) <= b.size / 2;
 
         push();
@@ -489,12 +838,19 @@ function drawCallKeypad(v) {
 
         fill(hover ? 90 : 48);
 
-        circle(b.x, b.y, b.size);
+        circle(
+            b.x,
+            b.y,
+            b.size
+        );
 
-        if (hover) cursor(HAND);
+        if (hover) {
+            cursor(HAND);
+        }
 
         textFont("Arial");
         textStyle(NORMAL);
+
         textAlign(CENTER, CENTER);
 
         fill(240);
@@ -503,7 +859,9 @@ function drawCallKeypad(v) {
 
         text(
             key.number,
+
             b.x,
+
             b.y - b.size * 0.09
         );
 
@@ -513,7 +871,9 @@ function drawCallKeypad(v) {
 
         text(
             key.letters,
+
             b.x,
+
             b.y + b.size * 0.25
         );
 
@@ -521,13 +881,16 @@ function drawCallKeypad(v) {
     }
 
     drawCallDialButton(v);
+
     drawCallDeleteButton(v);
 }
 
 function getCallDialButton(v) {
     return {
         x: v.x + v.w * 0.5,
+
         y: v.y + v.h * 0.75,
+
         size: min(
             v.w * 0.19,
             v.h * 0.08
@@ -539,10 +902,14 @@ function drawCallDialButton(v) {
     let b = getCallDialButton(v);
 
     let hover = dist(
-        mouseX, mouseY, b.x, b.y
+        mouseX,
+        mouseY,
+        b.x,
+        b.y
     ) <= b.size / 2;
 
-    let enabled = callNumber.length > 0;
+    let enabled =
+        callNumber.length > 0;
 
     push();
 
@@ -550,11 +917,16 @@ function drawCallDialButton(v) {
 
     if (!enabled) {
         fill(50);
+
     } else {
         fill(hover ? 135 : 100);
     }
 
-    circle(b.x, b.y, b.size);
+    circle(
+        b.x,
+        b.y,
+        b.size
+    );
 
     drawCallSmallPhoneIcon(
         b.x,
@@ -573,8 +945,11 @@ function drawCallDialButton(v) {
 function getCallDeleteButton(v) {
     return {
         x: v.x + v.w * 0.79,
+
         y: v.y + v.h * 0.75,
+
         w: v.w * 0.19,
+
         h: v.h * 0.07
     };
 }
@@ -582,10 +957,14 @@ function getCallDeleteButton(v) {
 function drawCallDeleteButton(v) {
     if (!callNumber.length) return;
 
-    let b = getCallDeleteButton(v);
+    let b =
+        getCallDeleteButton(v);
 
     let hover = insideButton(
-        b.x, b.y, b.w, b.h
+        b.x,
+        b.y,
+        b.w,
+        b.h
     );
 
     push();
@@ -599,6 +978,7 @@ function drawCallDeleteButton(v) {
     noFill();
 
     stroke(hover ? 255 : 170);
+
     strokeWeight(1.5);
 
     beginShape();
@@ -614,7 +994,9 @@ function drawCallDeleteButton(v) {
     line(0, -3, 6, 3);
     line(6, -3, 0, 3);
 
-    if (hover) cursor(HAND);
+    if (hover) {
+        cursor(HAND);
+    }
 
     pop();
 }
@@ -623,8 +1005,11 @@ function getCallTabButton(v, index) {
     return {
         x: v.x + v.w *
             (index === 0 ? 0.28 : 0.72),
+
         y: v.y + v.h * 0.855,
+
         w: v.w * 0.4,
+
         h: v.h * 0.08
     };
 }
@@ -633,49 +1018,79 @@ function drawCallTabs(v) {
     push();
 
     stroke(255, 35);
+
     strokeWeight(1);
 
     line(
         v.x,
+
         v.y + v.h * 0.805,
+
         v.x + v.w,
+
         v.y + v.h * 0.805
     );
 
     pop();
 
     let tabs = [
-        { name: "Recents", page: "recents" },
-        { name: "Keypad", page: "keypad" }
+        {
+            name: "Recents",
+            page: "recents"
+        },
+        {
+            name: "Keypad",
+            page: "keypad"
+        }
     ];
 
-    for (let i = 0; i < tabs.length; i++) {
+    for (
+        let i = 0;
+        i < tabs.length;
+        i++
+    ) {
         let tab = tabs[i];
-        let b = getCallTabButton(v, i);
+
+        let b =
+            getCallTabButton(v, i);
 
         let hover = insideButton(
-            b.x, b.y, b.w, b.h
+            b.x,
+            b.y,
+            b.w,
+            b.h
         );
 
-        let selected = callPage === tab.page;
+        let selected =
+            callPage === tab.page;
 
         let brightness =
-            selected || hover ? 245 : 125;
+            selected || hover
+                ? 245
+                : 125;
 
-        let iconSize = v.w * 0.065;
+        let iconSize =
+            v.w * 0.065;
 
         if (i === 0) {
             drawCallRecentIcon(
                 b.x,
+
                 b.y - v.h * 0.017,
+
                 iconSize,
+
                 brightness
             );
+
         } else {
             drawCallKeypadIcon(
                 b.x,
+
                 b.y - v.h * 0.017,
+
                 iconSize,
+
                 brightness
             );
         }
@@ -684,43 +1099,59 @@ function drawCallTabs(v) {
 
         textFont("Arial");
         textStyle(NORMAL);
+
         textAlign(CENTER, CENTER);
 
         textSize(v.w * 0.037);
 
         noStroke();
+
         fill(brightness);
 
         text(
             tab.name,
+
             b.x,
+
             b.y + v.h * 0.023
         );
 
-        if (hover) cursor(HAND);
+        if (hover) {
+            cursor(HAND);
+        }
 
         pop();
     }
 }
 
 function drawCallRecentIcon(
-    x, y, size, brightness
+    x,
+    y,
+    size,
+    brightness
 ) {
     push();
 
     translate(x, y);
 
     stroke(brightness);
+
     strokeWeight(1.5);
 
     noFill();
 
     circle(0, 0, size);
 
-    line(0, 0, 0, -size * 0.29);
+    line(
+        0,
+        0,
+        0,
+        -size * 0.29
+    );
 
     line(
-        0, 0,
+        0,
+        0,
         size * 0.24,
         size * 0.13
     );
@@ -729,20 +1160,26 @@ function drawCallRecentIcon(
 }
 
 function drawCallKeypadIcon(
-    x, y, size, brightness
+    x,
+    y,
+    size,
+    brightness
 ) {
     push();
 
     translate(x, y);
 
     noStroke();
+
     fill(brightness);
 
     for (let row = 0; row < 3; row++) {
         for (let col = 0; col < 3; col++) {
             circle(
                 (col - 1) * size * 0.35,
+
                 (row - 1) * size * 0.35,
+
                 size * 0.20
             );
         }
@@ -752,7 +1189,8 @@ function drawCallKeypadIcon(
 }
 
 async function playCallKeyTone(key) {
-    let notes = callKeyFrequencies[key];
+    let notes =
+        callKeyFrequencies[key];
 
     if (!notes) return;
 
@@ -763,7 +1201,9 @@ async function playCallKeyTone(key) {
 
         if (
             !callActive ||
+
             callPhase !== "idle" ||
+
             session !== callSession
         ) {
             return;
@@ -773,8 +1213,11 @@ async function playCallKeyTone(key) {
 
         callRingSynth.triggerAttackRelease(
             notes,
+
             0.15,
+
             Tone.now(),
+
             0.65
         );
 
@@ -784,7 +1227,9 @@ async function playCallKeyTone(key) {
 }
 
 function addCallNumber(number) {
-    if (callNumber.length >= 15) return;
+    if (callNumber.length >= 15) {
+        return;
+    }
 
     callNumber += number;
 
@@ -792,19 +1237,28 @@ function addCallNumber(number) {
 }
 
 function startOutgoingCall(name, number) {
-    if (callPhase !== "idle") return;
+    if (callPhase !== "idle") {
+        return;
+    }
+
+    stopCallSpecialAudio();
+
+    callSession++;
 
     callContactName =
         name || number || "Unknown";
 
-    callContactNumber = number || "";
+    callContactNumber =
+        number || "";
 
     callPhase = "dialing";
 
     callStartTime = millis();
+
     callConnectedTime = 0;
 
     callWaitingStartedTime = -1;
+
     callMonsterStarted = false;
 
     playButtonSound();
@@ -816,17 +1270,21 @@ function startOutgoingCall(name, number) {
     setupCallAudio().then(() => {
         if (
             callActive &&
+
             callPhase === "dialing" &&
+
             session === callSession
         ) {
             playCallRing();
         }
+
     }).catch(console.error);
 }
 
 function playCallRing() {
     if (
         !callActive ||
+
         callPhase !== "dialing"
     ) {
         return;
@@ -834,13 +1292,15 @@ function playCallRing() {
 
     if (
         callWaitingSound?.loaded &&
+
         callWaitingSound.state !== "started"
     ) {
         try {
             callWaitingSound.start();
 
             if (callWaitingStartedTime < 0) {
-                callWaitingStartedTime = millis();
+                callWaitingStartedTime =
+                    millis();
             }
 
         } catch (error) {
@@ -852,6 +1312,7 @@ function playCallRing() {
 function stopCallRing() {
     if (
         callWaitingSound?.loaded &&
+
         callWaitingSound.state === "started"
     ) {
         callWaitingSound.stop();
@@ -863,13 +1324,23 @@ function stopCallRing() {
 }
 
 function connectMonsterCall() {
-    if (callPhase !== "dialing") return;
+    if (callPhase !== "dialing") {
+        return;
+    }
 
     stopCallRing();
 
     callPhase = "connected";
 
     callConnectedTime = millis();
+
+    let route = getCallRoute();
+
+    if (route !== "monster") {
+        startCallSpecialAudio(route);
+
+        return;
+    }
 
     if (callMonsterSound?.loaded) {
         try {
@@ -878,10 +1349,12 @@ function connectMonsterCall() {
             callMonsterStarted = true;
 
             callMonsterDuration =
-                callMonsterSound.buffer.duration * 1000;
+                callMonsterSound.buffer.duration *
+                1000;
 
         } catch (error) {
             console.error(error);
+
             callMonsterDuration = 5000;
         }
 
@@ -895,19 +1368,29 @@ function updateCallBranch() {
 
     let now = millis();
 
+    let route = getCallRoute();
+
     if (callPhase === "dialing") {
         playCallRing();
 
-        let elapsed = now - callStartTime;
+        let elapsed =
+            now - callStartTime;
 
         let waitingElapsed =
             callWaitingStartedTime >= 0
+
                 ? now - callWaitingStartedTime
+
                 : elapsed;
 
         if (
             waitingElapsed >= callConnectDelay &&
-            callMonsterSound?.loaded
+
+            (
+                route !== "monster" ||
+
+                callMonsterSound?.loaded
+            )
         ) {
             connectMonsterCall();
 
@@ -917,78 +1400,117 @@ function updateCallBranch() {
     }
 
     if (callPhase === "connected") {
-        let elapsed = now - callConnectedTime;
+        let elapsed =
+            now - callConnectedTime;
 
-        if (
-            elapsed >= callMonsterDuration + 700
-        ) {
-            startCallDeath();
+        if (route === "monster") {
+            if (
+                elapsed >=
+                callMonsterDuration + 700
+            ) {
+                startCallDeath();
+            }
+
+        } else {
+            updateCallSpecialAudio();
         }
     }
 
     if (
         callPhase === "blackout" &&
-        now - callEndingTime >= callBlackoutDuration
+
+        now - callEndingTime >=
+        callBlackoutDuration
     ) {
         callPhase = "dead";
+
         callEndingTime = now;
     }
 }
 
 function drawCallConnected(v) {
-    let connected = callPhase === "connected";
+    let connected =
+        callPhase === "connected";
+
+    let route =
+        getCallRoute();
 
     let elapsed = connected
+
         ? millis() - callConnectedTime
+
         : millis() - callStartTime;
 
-    let cx = v.x + v.w / 2;
+    let cx =
+        v.x + v.w / 2;
 
     push();
 
     rectMode(CORNER);
+
     noStroke();
+
     fill(10, 250);
 
     rect(
         v.x,
+
         v.y + v.h * 0.065,
+
         v.w,
+
         v.h * 0.935
     );
 
     textFont("Arial");
+
     textStyle(NORMAL);
+
     textAlign(CENTER, CENTER);
 
     fill(235);
 
     let name = callContactName;
 
-    if (connected && elapsed > 1300) {
-        if (noise(millis() * 0.008) > 0.7) {
+    if (
+        route === "monster" &&
+
+        connected &&
+
+        elapsed > 1300
+    ) {
+        if (
+            noise(millis() * 0.008) > 0.7
+        ) {
             name = "Unknown";
         }
     }
 
-    let nameSize = v.w * 0.095;
+    let nameSize =
+        v.w * 0.095;
+
     textSize(nameSize);
 
     while (
         textWidth(name) > v.w * 0.85 &&
+
         nameSize > v.w * 0.04
     ) {
         nameSize *= 0.95;
+
         textSize(nameSize);
     }
 
     text(
         name,
+
         cx,
+
         v.y + v.h * 0.18
     );
 
     fill(145);
+
     textSize(v.w * 0.045);
 
     if (!connected) {
@@ -998,128 +1520,314 @@ function drawCallConnected(v) {
 
         text(
             "Calling" + dots,
+
             cx,
+
             v.y + v.h * 0.245
         );
 
     } else {
-        let seconds = floor(elapsed / 1000);
-        let minutes = floor(seconds / 60);
+        let seconds =
+            floor(elapsed / 1000);
+
+        let minutes =
+            floor(seconds / 60);
 
         let timer =
-            nf(minutes, 2) + ":" +
+            nf(minutes, 2) +
+
+            ":" +
+
             nf(seconds % 60, 2);
 
         text(
             timer,
+
             cx,
+
             v.y + v.h * 0.245
         );
     }
 
     pop();
 
-    drawCallAvatar(v, connected, elapsed);
+    drawCallAvatar(
+        v,
+        connected,
+        elapsed
+    );
 
     if (connected) {
-        drawCallWaveform(v, elapsed);
+        drawCallWaveform(
+            v,
+            elapsed
+        );
+
+        if (
+            route !== "monster" &&
+
+            callSpecialStatus
+        ) {
+            drawCallSpecialStatus(v);
+        }
     }
 
-    drawCallControls(v, connected);
+    drawCallControls(
+        v,
+        connected
+    );
 
-    if (connected) {
-        drawCallGlitch(v, elapsed);
+    if (
+        connected &&
+
+        route === "monster"
+    ) {
+        drawCallGlitch(
+            v,
+            elapsed
+        );
     }
 }
 
-function drawCallAvatar(v, connected, elapsed) {
-    let cx = v.x + v.w * 0.5;
-    let cy = v.y + v.h * 0.39;
+function drawCallSpecialStatus(v) {
+    push();
 
-    let size = v.w * 0.30;
+    textFont("Arial");
+
+    textStyle(NORMAL);
+
+    textAlign(CENTER, CENTER);
+
+    let size =
+        v.w * 0.039;
+
+    textSize(size);
+
+    while (
+        textWidth(callSpecialStatus) >
+        v.w * 0.90 &&
+
+        size > 7
+    ) {
+        size -= 0.5;
+
+        textSize(size);
+    }
+
+    noStroke();
+
+    fill(165);
+
+    text(
+        callSpecialStatus,
+
+        v.x + v.w / 2,
+
+        v.y + v.h * 0.585
+    );
+
+    pop();
+}
+
+function drawCallAvatar(
+    v,
+    connected,
+    elapsed
+) {
+    let cx =
+        v.x + v.w * 0.5;
+
+    let cy =
+        v.y + v.h * 0.39;
+
+    let size =
+        v.w * 0.30;
+
+    let route =
+        getCallRoute();
 
     push();
 
     noStroke();
+
     fill(55);
 
-    circle(cx, cy, size);
+    circle(
+        cx,
+        cy,
+        size
+    );
 
     let flicker = connected
+
         ? noise(millis() * 0.008)
+
         : 0;
 
     fill(
         connected
+
             ? 120 - flicker * 65
+
             : 145
     );
 
     circle(
         cx,
+
         cy - size * 0.13,
+
         size * 0.30
     );
 
     ellipse(
         cx,
+
         cy + size * 0.20,
+
         size * 0.62,
+
         size * 0.40
     );
 
-    if (connected && elapsed > 2500) {
+    if (
+        route === "monster" &&
+
+        connected &&
+
+        elapsed > 2500
+    ) {
         let alpha = constrain(
             (elapsed - 2500) / 3500,
-            0, 1
+
+            0,
+            1
         );
 
         fill(0, alpha * 170);
 
-        circle(cx, cy, size);
+        circle(
+            cx,
+            cy,
+            size
+        );
     }
 
     pop();
 }
 
 function drawCallWaveform(v, elapsed) {
-    let cx = v.x + v.w / 2;
-    let cy = v.y + v.h * 0.535;
+    let cx =
+        v.x + v.w / 2;
+
+    let cy =
+        v.y + v.h * 0.535;
 
     let count = 27;
-    let gap = v.w * 0.022;
-    let total = (count - 1) * gap;
+
+    let gap =
+        v.w * 0.022;
+
+    let total =
+        (count - 1) * gap;
+
+    let route =
+        getCallRoute();
+
+    let values = null;
+
+    if (
+        route !== "monster" &&
+
+        callSpecialAudio?.waveform
+    ) {
+        try {
+            values =
+                callSpecialAudio.waveform.getValue();
+
+        } catch (error) {
+            values = null;
+        }
+    }
 
     push();
 
     rectMode(CENTER);
+
     noStroke();
 
-    for (let i = 0; i < count; i++) {
-        let position = i / (count - 1);
+    for (
+        let i = 0;
+        i < count;
+        i++
+    ) {
+        let position =
+            i / (count - 1);
 
-        let envelope = sin(position * PI);
+        let envelope =
+            sin(position * PI);
 
-        let wave = noise(
-            i * 0.3,
-            millis() * 0.008
-        );
+        let wave = 0;
+
+        if (route === "monster") {
+            wave = noise(
+                i * 0.3,
+
+                millis() * 0.008
+            );
+
+        } else if (
+            values &&
+
+            values.length > 0
+        ) {
+            let index = floor(
+                map(
+                    i,
+
+                    0,
+                    count - 1,
+
+                    0,
+                    values.length - 1
+                )
+            );
+
+            wave = constrain(
+                abs(values[index]) * 8,
+
+                0,
+                1
+            );
+        }
 
         let h =
-            2 + wave *
+            2 +
+
+            wave *
+
             envelope *
+
             v.h * 0.055;
 
         fill(
             180 + wave * 60,
+
             100 + wave * 130
         );
 
         rect(
             cx - total / 2 + i * gap,
+
             cy,
-            max(1, gap * 0.35),
+
+            max(
+                1,
+                gap * 0.35
+            ),
+
             h,
+
             2
         );
     }
@@ -1134,22 +1842,37 @@ function drawCallControls(v, connected) {
         "Speaker"
     ];
 
-    let size = v.w * 0.17;
+    let size =
+        v.w * 0.17;
 
-    for (let i = 0; i < names.length; i++) {
-        let x = v.x + v.w * (0.22 + i * 0.28);
-        let y = v.y + v.h * 0.655;
+    for (
+        let i = 0;
+        i < names.length;
+        i++
+    ) {
+        let x =
+            v.x + v.w *
+            (0.22 + i * 0.28);
+
+        let y =
+            v.y + v.h * 0.655;
 
         push();
 
         noStroke();
+
         fill(45);
 
-        circle(x, y, size);
+        circle(
+            x,
+            y,
+            size
+        );
 
         translate(x, y);
 
         stroke(160);
+
         strokeWeight(1.5);
 
         noFill();
@@ -1159,69 +1882,124 @@ function drawCallControls(v, connected) {
 
             rect(
                 0,
+
                 -size * 0.055,
+
                 size * 0.18,
+
                 size * 0.36,
+
                 4
             );
 
             arc(
-                0, 0,
+                0,
+                0,
+
                 size * 0.34,
+
                 size * 0.42,
-                0, PI
+
+                0,
+                PI
             );
 
             line(
-                0, size * 0.22,
-                0, size * 0.32
+                0,
+
+                size * 0.22,
+
+                0,
+
+                size * 0.32
             );
 
             line(
                 -size * 0.21,
+
                 size * 0.21,
+
                 size * 0.21,
+
                 -size * 0.21
             );
 
         } else if (i === 1) {
             drawCallKeypadIcon(
-                0, 0,
+                0,
+                0,
+
                 size * 0.48,
+
                 160
             );
 
         } else {
             noStroke();
+
             fill(160);
 
             beginShape();
 
-            vertex(-size * 0.26, -size * 0.10);
-            vertex(-size * 0.12, -size * 0.10);
-            vertex(size * 0.02, -size * 0.23);
-            vertex(size * 0.02, size * 0.23);
-            vertex(-size * 0.12, size * 0.10);
-            vertex(-size * 0.26, size * 0.10);
+            vertex(
+                -size * 0.26,
+                -size * 0.10
+            );
+
+            vertex(
+                -size * 0.12,
+                -size * 0.10
+            );
+
+            vertex(
+                size * 0.02,
+                -size * 0.23
+            );
+
+            vertex(
+                size * 0.02,
+                size * 0.23
+            );
+
+            vertex(
+                -size * 0.12,
+                size * 0.10
+            );
+
+            vertex(
+                -size * 0.26,
+                size * 0.10
+            );
 
             endShape(CLOSE);
 
             noFill();
+
             stroke(160);
 
             arc(
-                0, 0,
+                0,
+                0,
+
                 size * 0.36,
+
                 size * 0.36,
+
                 -PI / 3,
+
                 PI / 3
             );
 
             arc(
-                0, 0,
+                0,
+                0,
+
                 size * 0.54,
+
                 size * 0.54,
+
                 -PI / 3,
+
                 PI / 3
             );
         }
@@ -1231,108 +2009,171 @@ function drawCallControls(v, connected) {
         push();
 
         textFont("Arial");
+
         textStyle(NORMAL);
+
         textAlign(CENTER, CENTER);
 
         noStroke();
+
         fill(135);
 
         textSize(v.w * 0.037);
 
         text(
             names[i],
+
             x,
+
             y + size * 0.75
         );
 
         pop();
     }
 
-    drawCallHangUpButton(v, connected);
+    drawCallHangUpButton(
+        v,
+        connected
+    );
 }
 
 function getCallHangUpButton(v) {
     return {
         x: v.x + v.w * 0.5,
+
         y: v.y + v.h * 0.83,
+
         size: v.w * 0.20
     };
 }
 
-function drawCallHangUpButton(v, connected) {
-    let b = getCallHangUpButton(v);
+function drawCallHangUpButton(
+    v,
+    connected
+) {
+    let b =
+        getCallHangUpButton(v);
+
+    let route =
+        getCallRoute();
 
     let hover = dist(
-        mouseX, mouseY, b.x, b.y
+        mouseX,
+        mouseY,
+        b.x,
+        b.y
     ) <= b.size / 2;
 
     push();
 
     noStroke();
 
-    if (connected) {
+    if (
+        connected &&
+
+        route === "monster"
+    ) {
         fill(75, 35, 35);
+
     } else {
         fill(
             hover
+
                 ? color(150, 65, 65)
+
                 : color(110, 45, 45)
         );
     }
 
-    circle(b.x, b.y, b.size);
+    circle(
+        b.x,
+        b.y,
+        b.size
+    );
 
-    translate(b.x, b.y);
+    translate(
+        b.x,
+        b.y
+    );
+
     rotate(PI * 0.75);
 
     drawCallSmallPhoneIcon(
-        0, 0,
+        0,
+        0,
+
         b.size * 0.62,
+
         220
     );
 
     pop();
 
-    if (hover) cursor(HAND);
+    if (hover) {
+        cursor(HAND);
+    }
 }
 
 function drawCallGlitch(v, elapsed) {
     if (elapsed < 1000) return;
 
     let intensity = constrain(
-        elapsed / max(1000, callMonsterDuration),
-        0, 1
+        elapsed /
+        max(1000, callMonsterDuration),
+
+        0,
+        1
     );
 
     push();
 
     rectMode(CORNER);
+
     noStroke();
 
     for (let i = 0; i < 7; i++) {
         let n = noise(
             i * 8.7,
+
             millis() * 0.015
         );
 
         if (n > 0.67) {
-            fill(200, intensity * 35);
+            fill(
+                200,
+
+                intensity * 35
+            );
 
             rect(
                 v.x,
-                v.y + random(v.h * 0.07, v.h * 0.9),
+
+                v.y + random(
+                    v.h * 0.07,
+
+                    v.h * 0.9
+                ),
+
                 v.w,
+
                 random(1, 4)
             );
         }
     }
 
-    fill(0, intensity * 55);
+    fill(
+        0,
+
+        intensity * 55
+    );
 
     rect(
         v.x,
+
         v.y + v.h * 0.065,
+
         v.w,
+
         v.h * 0.835
     );
 
@@ -1345,12 +2186,15 @@ function dialEnteredNumber() {
     let contact = callContacts.find(
         item =>
             item.number.replace(/\D/g, "") ===
+
             callNumber.replace(/\D/g, "")
     );
 
     startOutgoingCall(
         contact
+
             ? contact.name
+
             : callNumber,
 
         callNumber
@@ -1362,31 +2206,46 @@ function callBranchMousePressed(p) {
 
     if (
         callPhase === "blackout" ||
+
         callPhase === "dead"
     ) {
         callEndingMousePressed();
+
         return;
     }
 
     if (!p) return;
 
-    let v = getCallLayout(p);
+    let v =
+        getCallLayout(p);
 
     if (
         callPhase === "dialing" ||
+
         callPhase === "connected"
     ) {
-        let b = getCallHangUpButton(v);
+        let b =
+            getCallHangUpButton(v);
 
         if (
             dist(
-                mouseX, mouseY,
-                b.x, b.y
+                mouseX,
+                mouseY,
+
+                b.x,
+                b.y
             ) <= b.size / 2
         ) {
             playButtonSound();
 
-            if (callPhase === "dialing") {
+            if (
+                getCallRoute() !== "monster"
+            ) {
+                hangUpSpecialCall();
+
+            } else if (
+                callPhase === "dialing"
+            ) {
                 if (callMonsterSound?.loaded) {
                     connectMonsterCall();
                 }
@@ -1397,35 +2256,53 @@ function callBranchMousePressed(p) {
     }
 
     for (let i = 0; i < 2; i++) {
-        let b = getCallTabButton(v, i);
+        let b =
+            getCallTabButton(v, i);
 
         if (
             insideButton(
-                b.x, b.y, b.w, b.h
+                b.x,
+                b.y,
+                b.w,
+                b.h
             )
         ) {
             playButtonSound();
 
             callPage =
-                i === 0 ? "recents" : "keypad";
+                i === 0
+
+                    ? "recents"
+
+                    : "keypad";
 
             return;
         }
     }
 
     if (callPage === "recents") {
-        for (let i = 0; i < callContacts.length; i++) {
-            let b = getCallContactButton(v, i);
+        for (
+            let i = 0;
+            i < callContacts.length;
+            i++
+        ) {
+            let b =
+                getCallContactButton(v, i);
 
             if (
                 insideButton(
-                    b.x, b.y, b.w, b.h
+                    b.x,
+                    b.y,
+                    b.w,
+                    b.h
                 )
             ) {
-                let contact = callContacts[i];
+                let contact =
+                    callContacts[i];
 
                 startOutgoingCall(
                     contact.name,
+
                     contact.number
                 );
 
@@ -1435,13 +2312,21 @@ function callBranchMousePressed(p) {
     }
 
     if (callPage === "keypad") {
-        for (let i = 0; i < callKeys.length; i++) {
-            let b = getCallKeyButton(v, i);
+        for (
+            let i = 0;
+            i < callKeys.length;
+            i++
+        ) {
+            let b =
+                getCallKeyButton(v, i);
 
             if (
                 dist(
-                    mouseX, mouseY,
-                    b.x, b.y
+                    mouseX,
+                    mouseY,
+
+                    b.x,
+                    b.y
                 ) <= b.size / 2
             ) {
                 addCallNumber(
@@ -1452,44 +2337,60 @@ function callBranchMousePressed(p) {
             }
         }
 
-        let dialButton = getCallDialButton(v);
+        let dialButton =
+            getCallDialButton(v);
 
         if (
             dist(
                 mouseX,
                 mouseY,
+
                 dialButton.x,
+
                 dialButton.y
             ) <= dialButton.size / 2
         ) {
             dialEnteredNumber();
+
             return;
         }
 
-        let deleteButton = getCallDeleteButton(v);
+        let deleteButton =
+            getCallDeleteButton(v);
 
         if (
             callNumber.length > 0 &&
+
             insideButton(
                 deleteButton.x,
+
                 deleteButton.y,
+
                 deleteButton.w,
+
                 deleteButton.h
             )
         ) {
             playButtonSound();
 
-            callNumber = callNumber.slice(0, -1);
+            callNumber =
+                callNumber.slice(0, -1);
 
             return;
         }
     }
 }
 
-
 function startCallDeath() {
     if (
+        getCallRoute() !== "monster"
+    ) {
+        return;
+    }
+
+    if (
         callPhase === "blackout" ||
+
         callPhase === "dead"
     ) {
         return;
@@ -1505,40 +2406,52 @@ function startCallDeath() {
 
     stopCallRing();
 
+    stopCallSpecialAudio();
+
     if (
         callMonsterSound?.loaded &&
+
         callMonsterSound.state === "started"
     ) {
         callMonsterSound.stop();
     }
 
-    if (typeof stopMonsterGrowl === "function") {
+    if (
+        typeof stopMonsterGrowl === "function"
+    ) {
         stopMonsterGrowl();
     }
 
-    if (typeof stopStoryAudio === "function") {
+    if (
+        typeof stopStoryAudio === "function"
+    ) {
         stopStoryAudio();
     }
 
     if (callDeathSound?.loaded) {
         try {
             callDeathSound.start();
+
         } catch (error) {
             console.error(error);
         }
     }
 }
 
-
 function getCallEndingButton() {
     return {
         x: width / 2,
+
         y: height * 0.70,
-        w: min(width * 0.5, 380),
+
+        w: min(
+            width * 0.5,
+            380
+        ),
+
         h: 60
     };
 }
-
 
 function drawCallEnding() {
     updateCallBranch();
@@ -1547,14 +2460,20 @@ function drawCallEnding() {
 
     cursor(ARROW);
 
-    if (callPhase === "blackout") return;
+    if (callPhase === "blackout") {
+        return;
+    }
 
-    if (callPhase !== "dead") return;
+    if (callPhase !== "dead") {
+        return;
+    }
 
-    let elapsed = millis() - callEndingTime;
+    let elapsed =
+        millis() - callEndingTime;
 
     let alpha = constrain(
         elapsed / callDeathTextDuration,
+
         0,
         1
     ) * 255;
@@ -1562,7 +2481,9 @@ function drawCallEnding() {
     push();
 
     textFont("Boredom");
+
     textStyle(NORMAL);
+
     textAlign(CENTER, CENTER);
 
     noStroke();
@@ -1570,19 +2491,28 @@ function drawCallEnding() {
     fill(225, alpha);
 
     textSize(
-        min(width * 0.13, 150)
+        min(
+            width * 0.13,
+
+            150
+        )
     );
 
     text(
         "YOU DIED",
+
         width / 2,
+
         height * 0.42
     );
 
     pop();
 
-    if (elapsed >= callDeathTextDuration) {
-        let b = getCallEndingButton();
+    if (
+        elapsed >= callDeathTextDuration
+    ) {
+        let b =
+            getCallEndingButton();
 
         let hover = insideButton(
             b.x,
@@ -1594,20 +2524,30 @@ function drawCallEnding() {
         push();
 
         textFont(bodyFont);
+
         textStyle(NORMAL);
+
         textAlign(CENTER, CENTER);
 
         noStroke();
 
-        fill(hover ? 255 : 160);
+        fill(
+            hover ? 255 : 160
+        );
 
         textSize(
-            min(width * 0.03, 28)
+            min(
+                width * 0.03,
+
+                28
+            )
         );
 
         text(
             "RESTART",
+
             b.x,
+
             b.y
         );
 
@@ -1619,22 +2559,28 @@ function drawCallEnding() {
     }
 }
 
-
 function callEndingMousePressed() {
-    if (callPhase !== "dead") return;
+    if (callPhase !== "dead") {
+        return;
+    }
 
     if (
         millis() - callEndingTime <
+
         callDeathTextDuration
     ) {
         return;
     }
 
-    let b = getCallEndingButton();
+    let b =
+        getCallEndingButton();
 
     if (
         insideButton(
-            b.x, b.y, b.w, b.h
+            b.x,
+            b.y,
+            b.w,
+            b.h
         )
     ) {
         playButtonSound();
@@ -1643,21 +2589,22 @@ function callEndingMousePressed() {
     }
 }
 
-
 function returnCallToMenu() {
     restartGameAfterDeath();
 }
-
 
 function stopCallBranch() {
     callActive = false;
 
     callSession++;
 
+    stopCallSpecialAudio();
+
     stopCallRing();
 
     if (
         callMonsterSound?.loaded &&
+
         callMonsterSound.state === "started"
     ) {
         callMonsterSound.stop();
@@ -1665,6 +2612,7 @@ function stopCallBranch() {
 
     if (
         callDeathSound?.loaded &&
+
         callDeathSound.state === "started"
     ) {
         callDeathSound.stop();
@@ -1673,16 +2621,19 @@ function stopCallBranch() {
     callPhase = "idle";
 
     callMonsterStarted = false;
+
     callWaitingStartedTime = -1;
 }
 
-
 window.addEventListener(
     "keydown",
+
     event => {
         if (
             !callActive ||
+
             gameState !== "phone" ||
+
             phonePage !== "call"
         ) {
             return;
@@ -1690,9 +2641,12 @@ window.addEventListener(
 
         if (
             callPhase === "idle" &&
+
             callPage === "keypad"
         ) {
-            if (/^[0-9*#]$/.test(event.key)) {
+            if (
+                /^[0-9*#]$/.test(event.key)
+            ) {
                 addCallNumber(event.key);
 
                 event.preventDefault();
@@ -1711,6 +2665,7 @@ window.addEventListener(
 
             if (
                 event.key === "Enter" &&
+
                 !event.repeat
             ) {
                 dialEnteredNumber();
@@ -1723,18 +2678,24 @@ window.addEventListener(
 
 window.addEventListener(
     "pagehide",
+
     stopCallBranch
 );
 
 phoneBranchHandlers.call = {
     start: startCallBranch,
+
     draw: drawCallScreen,
+
     click: callBranchMousePressed,
+
     stop: stopCallBranch
 };
+
 function isCallLocked() {
     return (
         callActive &&
+
         callPhase !== "idle"
     );
 }
@@ -1742,8 +2703,10 @@ function isCallLocked() {
 function isCallEnding() {
     return (
         callActive &&
+
         (
             callPhase === "blackout" ||
+
             callPhase === "dead"
         )
     );
